@@ -1,6 +1,6 @@
 # @satee/openfeature-provider
 
-An [OpenFeature](https://openfeature.dev) provider for reading Satee feature flags in Node.
+An [OpenFeature](https://openfeature.dev) provider for reading [Satee](https://satee.dev) feature flags in Node.
 
 ## Install
 
