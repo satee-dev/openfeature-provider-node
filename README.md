@@ -156,10 +156,11 @@ that picks `object-hash`'s browser build, or an evaluator other than flagd-core.
 ## Releasing
 
 Pushing a tag `v<version>` on main, matching `package.json`, runs `.github/workflows/publish.yml`. One job reruns the
-checks and packs the package without any npm credentials. A second job, in the `npm` environment, publishes that exact
-tarball through npm trusted publishing, so no npm token is stored anywhere. The `npm` environment accepts only `v*` tags
-and waits for a maintainer to approve the run. The npm trusted publisher entry names this repository, `publish.yml` and
-the `npm` environment, so renaming any of them breaks publishing until the entry is updated.
+checks and packs the package without any npm credentials. A second job, in the `npm` environment, stages that exact
+tarball through npm trusted publishing, so no npm token is stored anywhere. The staged version is not installable until
+a maintainer approves it with 2FA under Staged packages on npmjs.com. The `npm` environment accepts only `v*` tags. The
+npm trusted publisher entry allows only staged publishing and names this repository, `publish.yml` and the `npm`
+environment, so renaming any of them breaks publishing until the entry is updated.
 
 ```sh
 npm version patch
