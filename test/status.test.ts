@@ -11,6 +11,7 @@ import {
   payloads,
   startFixtureServer,
 } from "./fixture-server.ts";
+import { recordingLogger, until } from "./helpers.ts";
 
 const POLL_MS = 20;
 const timing = { minPollMs: POLL_MS, startupMs: 200, startupRetryMs: 50, staleAfterMs: 150, refusedPollMs: 100 };
@@ -21,18 +22,11 @@ const NOT_LOADED = "Could not load flags yet";
 const STALE = "Could not refresh flags; serving the last good values";
 const watched = [ProviderEvents.Ready, ProviderEvents.Error, ProviderEvents.Stale] as const;
 
-async function until(condition: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 3000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
 describe("status and events", () => {
   let server: FixtureServer;
   let events: string[];
   let errorCodes: unknown[];
+  let logger: Logger;
   let logs: string[];
   const client = () => OpenFeature.getClient("status");
   const handlers = watched.map(
@@ -45,14 +39,12 @@ describe("status and events", () => {
         },
       ] as const,
   );
-  const record = (...args: unknown[]) => logs.push(args.join(" "));
-  const recordingLogger = { debug: record, info: record, warn: record, error: record };
-  const provider = (logger: Logger = recordingLogger, overrides = {}) =>
+  const provider = (withLogger: Logger = logger, overrides = {}) =>
     new SateeProvider({
       sdkKey: FIXTURE_SDK_KEY,
       baseUrl: server.baseUrl,
       pollIntervalMs: POLL_MS,
-      logger,
+      logger: withLogger,
       [testTiming]: { ...timing, ...overrides },
     } as never);
   const start = async (logger?: Logger) => {
@@ -77,7 +69,7 @@ describe("status and events", () => {
     server = await startFixtureServer();
     events = [];
     errorCodes = [];
-    logs = [];
+    ({ logger, lines: logs } = recordingLogger());
     for (const [type, handler] of handlers) client().addHandler(type, handler);
   });
 
@@ -92,13 +84,9 @@ describe("status and events", () => {
     }
   });
 
-  it("retries until the start-up window ends, then reports Error once and recovers to Ready", async () => {
+  it("reports Error once when the start-up window ends without flags, then recovers to Ready", async () => {
     server.respondWith(500);
-    const startedAt = Date.now();
     await start();
-    assert.ok(Date.now() - startedAt >= timing.startupMs - timing.startupRetryMs);
-    const attempts = server.requests.length;
-    assert.ok(attempts >= 2 && attempts <= timing.startupMs / timing.startupRetryMs + 1, `${attempts} attempts`);
     assert.equal(client().providerStatus, ProviderStatus.ERROR);
     assert.equal((await value()).errorCode, "PROVIDER_NOT_READY");
     await morePolls(5);
@@ -119,6 +107,7 @@ describe("status and events", () => {
     await start({ debug: fail, info: fail, warn: fail, error: fail });
     assert.deepEqual(events, failedAtStart(NOT_LOADED));
     assert.ok(consoleError.mock.calls.some((call) => String(call.arguments[0]).startsWith("Satee:")));
+    await morePolls(3);
     server.serve(exampleFlags);
     await recovered();
   });
@@ -206,12 +195,7 @@ describe("status and events", () => {
   });
 
   it("warns once about a file flagd-core rejects, and keeps the last good flags", async () => {
-    const levelled: string[] = [];
-    const at =
-      (level: string) =>
-      (...args: unknown[]) =>
-        levelled.push(`${level}: ${args.join(" ")}`);
-    await start({ debug: at("debug"), info: at("info"), warn: at("warn"), error: at("error") });
+    await start();
     server.serve(
       payloads.revision(43, (file) => {
         file.flags["new-checkout"] = { state: "BROKEN", variants: { on: true, off: false }, defaultVariant: "off" };
@@ -219,7 +203,7 @@ describe("status and events", () => {
     );
     await morePolls(4);
     assert.deepEqual(
-      levelled.filter((line) => !line.startsWith("debug: ")),
+      logs.filter((line) => !line.startsWith("debug: ")),
       ["warn: Satee: ignored a flag file for key ending 4Pj6 (file is not a valid flagd configuration)"],
     );
     assert.equal((await value()).value, true);

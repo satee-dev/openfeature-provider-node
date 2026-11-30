@@ -2,39 +2,32 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { promisify } from "node:util";
-import { OpenFeature } from "@openfeature/server-sdk";
+import { type Logger, OpenFeature } from "@openfeature/server-sdk";
 import { SateeProvider } from "../src/index.ts";
 import { testTiming } from "../src/provider.ts";
-import { exampleFlags, FIXTURE_SDK_KEY, type FixtureServer, startFixtureServer } from "./fixture-server.ts";
+import { FIXTURE_SDK_KEY, type FixtureServer, startFixtureServer } from "./fixture-server.ts";
+import { recordingLogger, until } from "./helpers.ts";
 
 const timing = { minPollMs: 20, startupMs: 200, startupRetryMs: 50 };
 
-async function until(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
-  const deadline = Date.now() + 3000;
-  while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
 describe("start-up", () => {
   let server: FixtureServer;
+  let logger: Logger;
   let logs: string[];
   const client = () => OpenFeature.getClient("startup");
-  const record = (...args: unknown[]) => logs.push(args.join(" "));
   const provider = (overrides = {}) =>
     new SateeProvider({
       sdkKey: FIXTURE_SDK_KEY,
       baseUrl: server.baseUrl,
       pollIntervalMs: 20,
-      logger: { debug: record, info: record, warn: record, error: record },
+      logger,
       [testTiming]: { ...timing, ...overrides },
     } as never);
   const value = () => client().getBooleanDetails("new-checkout", false);
 
   beforeEach(async () => {
     server = await startFixtureServer();
-    logs = [];
+    ({ logger, lines: logs } = recordingLogger());
   });
 
   afterEach(async () => {
@@ -42,7 +35,7 @@ describe("start-up", () => {
     await server.close();
   });
 
-  it("retries until the window ends, logging each failure, then serves defaults until a file arrives", async () => {
+  it("retries until the window ends and logs each failed attempt", async () => {
     server.respondWith(500);
     const startedAt = Date.now();
     await OpenFeature.setProviderAndWait("startup", provider());
@@ -51,9 +44,6 @@ describe("start-up", () => {
     assert.ok(attempts >= 2 && attempts <= timing.startupMs / timing.startupRetryMs + 1, `${attempts} attempts`);
     await until(() => logs.some((line) => line.includes("Could not load flags yet")), "the start-up Error");
     assert.equal(logs.filter((line) => line.includes("poll failed") && line.includes("HTTP 500")).length, attempts);
-    assert.equal((await value()).errorCode, "PROVIDER_NOT_READY");
-    server.serve(exampleFlags);
-    await until(async () => (await value()).value, "the file to load");
   });
 
   it("gives up on an attempt that outlasts the window instead of trying again", async () => {

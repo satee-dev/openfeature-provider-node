@@ -13,18 +13,10 @@ import {
   payloads,
   startFixtureServer,
 } from "./fixture-server.ts";
+import { silentLogger, until } from "./helpers.ts";
 
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const POLL_MS = 20;
 const ON = { state: "ENABLED", variants: { on: true, off: false }, defaultVariant: "on" };
-
-async function until(condition: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 2000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 describe("polling", () => {
   let server: FixtureServer;
@@ -36,7 +28,7 @@ describe("polling", () => {
       sdkKey: FIXTURE_SDK_KEY,
       baseUrl: server.baseUrl,
       pollIntervalMs: POLL_MS,
-      logger: silent,
+      logger: silentLogger,
       [testTiming]: { minPollMs: POLL_MS, startupMs: 1000, startupRetryMs: 20 },
       ...options,
     } as ConstructorParameters<typeof SateeProvider>[0]);
@@ -211,18 +203,6 @@ describe("polling", () => {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS * 10));
     const polls = server.requests.length - seen;
     assert.ok(polls >= 2 && polls <= 13, `${polls} polls in 10 intervals`);
-  });
-
-  it("keeps polling when the logger throws", async () => {
-    const throwing = {
-      ...silent,
-      debug: () => {
-        throw new Error("logger down");
-      },
-    };
-    await startProvider({ logger: throwing });
-    server.respondWith(500);
-    await pollsAfter(3);
   });
 
   it("loads the flags on a later poll when start-up got none", async () => {

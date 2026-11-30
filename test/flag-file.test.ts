@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { FlagFileError, flagFilePath, parseFlagFile, readBody } from "../src/flag-file.ts";
 import { sha256Hex } from "../src/provider.ts";
 import { exampleFlags } from "./fixture-server.ts";
+import { silentLogger } from "./helpers.ts";
 
 it("derives the file path from the key as the published test vector says", async () => {
   assert.equal(
@@ -43,8 +44,12 @@ for (const [level, fileMetadata, flagMetadata] of [
   it(`keeps a ${level}-level __proto__ key out of the flag's metadata`, () => {
     const body = `{"metadata":${fileMetadata},"flags":{"on":{"state":"ENABLED","variants":{"on":true,"off":false},
       "defaultVariant":"on","metadata":${flagMetadata}}}}`;
-    const silent = { debug() {}, info() {}, warn() {}, error() {} };
-    const resolved = parseFlagFile(body, undefined, silent).evaluator.resolveBooleanEvaluation("on", false, {}, silent);
+    const resolved = parseFlagFile(body, undefined, silentLogger).evaluator.resolveBooleanEvaluation(
+      "on",
+      false,
+      {},
+      silentLogger,
+    );
     assert.equal(Object.getPrototypeOf(resolved.flagMetadata), Object.prototype);
     assert.deepEqual({ ...resolved.flagMetadata }, { revision: 1, publishedAt: "now", owner: "web" });
   });

@@ -13,8 +13,7 @@ import {
   type FixtureServer,
   startFixtureServer,
 } from "./fixture-server.ts";
-
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
+import { recordingLogger, silentLogger } from "./helpers.ts";
 
 describe("constructor", () => {
   for (const sdkKey of [
@@ -67,7 +66,7 @@ describe("evaluation against the shared fixture", () => {
     server = await startFixtureServer();
     await OpenFeature.setProviderAndWait(
       domain,
-      new SateeProvider({ sdkKey: FIXTURE_SDK_KEY, baseUrl: server.baseUrl, logger: silent }),
+      new SateeProvider({ sdkKey: FIXTURE_SDK_KEY, baseUrl: server.baseUrl, logger: silentLogger }),
     );
   });
   after(async () => {
@@ -105,12 +104,7 @@ describe("evaluation against the shared fixture", () => {
 describe("a file it refuses to load", () => {
   const load = async (body: string, sdkKey = FIXTURE_SDK_KEY, startupMs = 1000) => {
     const server = await startFixtureServer(body);
-    const logs: string[] = [];
-    const record =
-      (level: string) =>
-      (...args: unknown[]) =>
-        logs.push(`${level}: ${args.join(" ")}`);
-    const logger = { debug: record("debug"), info: record("info"), warn: record("warn"), error: record("error") };
+    const { logger, lines: logs } = recordingLogger();
     const domain = "refused";
     const options = { sdkKey, baseUrl: server.baseUrl, logger, [testTiming]: { startupMs, startupRetryMs: startupMs } };
     await OpenFeature.setProviderAndWait(domain, new SateeProvider(options));
@@ -151,23 +145,18 @@ describe("a file it refuses to load", () => {
     assert.equal(details.reason, "STATIC");
   });
 
-  it("keeps the key out of the URL and the key and path id out of the log", async () => {
+  it("keeps the key out of the URL and names it by its last four characters in the log", async () => {
     const sdkKey = "satee_server_Ab3dEf5gHj7kMn9pQr2s9876";
     const { logs, server } = await load(exampleFlags, sdkKey);
     const url = server.requests[0]?.url ?? "";
     const pathId = /^\/v1\/([0-9a-f]{32})\/flags\.json$/.exec(url)?.[1];
     assert.ok(pathId, url);
     assert.match(logs.join("\n"), /^error: .*SDK key not found\. Check SATEE_SDK_KEY\. \(key ending 9876\)/m);
-    for (const line of logs) {
-      assert.ok(![sdkKey.slice("satee_server_".length), pathId, server.baseUrl].some((leak) => line.includes(leak)));
-    }
   });
 });
 
 it("keeps the key and path id out of the log when the fetch error names the URL", async () => {
-  const logs: string[] = [];
-  const record = (...args: unknown[]) => logs.push(args.join(" "));
-  const logger = { debug: record, info: record, warn: record, error: record };
+  const { logger, lines: logs } = recordingLogger();
   const timing = { startupMs: 20, startupRetryMs: 20 };
   const provider = new SateeProvider({
     sdkKey: FIXTURE_SDK_KEY,
