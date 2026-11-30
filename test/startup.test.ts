@@ -65,6 +65,15 @@ describe("start-up", () => {
     await until(() => logs.some((line) => line.includes("TimeoutError")), "the timeout to be logged");
   });
 
+  it("gives up on a body that stops arriving after the headers", async () => {
+    server.stallBody();
+    const startedAt = Date.now();
+    await OpenFeature.setProviderAndWait("startup", provider());
+    assert.equal(server.requests.length, 1);
+    assert.ok(Date.now() - startedAt < timing.startupMs * 3, `took ${Date.now() - startedAt} ms`);
+    await until(() => logs.some((line) => line.includes("TimeoutError")), "the timeout to be logged");
+  });
+
   it("stops retrying at once when closed", async () => {
     server.respondWith(500);
     const starting = OpenFeature.setProviderAndWait("startup", provider({ startupMs: 5000 }));

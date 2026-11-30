@@ -42,7 +42,11 @@ export const payloads = {
 
 export type RecordedRequest = { url: string; headers: IncomingHttpHeaders; abandoned: boolean };
 
-type Behavior = { kind: "serve" } | { kind: "status"; status: number } | { kind: "slow"; delayMs: number };
+type Behavior =
+  | { kind: "serve" }
+  | { kind: "status"; status: number }
+  | { kind: "slow"; delayMs: number }
+  | { kind: "stallBody" };
 
 export type FixtureServer = {
   readonly baseUrl: string;
@@ -51,6 +55,8 @@ export type FixtureServer = {
   serve(body: string, options?: { etag?: string; ignoreIfNoneMatch?: boolean }): void;
   respondWith(status: 404 | 403 | 429 | 500): void;
   respondSlowly(delayMs: number): void;
+  /** Sends the headers and half the body, then never finishes. */
+  stallBody(): void;
   close(): Promise<void>;
 };
 
@@ -86,6 +92,10 @@ export async function startFixtureServer(
       return;
     }
     const { body, etag, ignoreIfNoneMatch } = current;
+    if (behavior.kind === "stallBody") {
+      res.writeHead(200, { "Content-Type": "application/json", ETag: etag }).write(body.slice(0, body.length / 2));
+      return;
+    }
     const send = () => {
       if (!ignoreIfNoneMatch && req.headers["if-none-match"] === etag) {
         res.writeHead(304, { ETag: etag }).end();
@@ -119,6 +129,9 @@ export async function startFixtureServer(
     },
     respondSlowly(delayMs) {
       behavior = { kind: "slow", delayMs };
+    },
+    stallBody() {
+      behavior = { kind: "stallBody" };
     },
     async close() {
       for (const timer of pending) clearTimeout(timer);

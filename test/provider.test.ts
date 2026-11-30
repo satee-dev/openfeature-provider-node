@@ -151,12 +151,6 @@ describe("a file it refuses to load", () => {
     assert.equal(details.reason, "STATIC");
   });
 
-  it("stops reading a body larger than 4 MiB", async () => {
-    const { details, logs } = await load(`${" ".repeat(5 * 1024 * 1024)}{}`, FIXTURE_SDK_KEY, 2000);
-    assert.equal(details.errorCode, ErrorCode.PROVIDER_NOT_READY);
-    assert.match(logs.join("\n"), /^warn: .*larger than 4 MiB/m);
-  });
-
   it("keeps the key out of the URL and the key and path id out of the log", async () => {
     const sdkKey = "satee_server_Ab3dEf5gHj7kMn9pQr2s9876";
     const { logs, server } = await load(exampleFlags, sdkKey);

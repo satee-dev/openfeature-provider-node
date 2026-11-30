@@ -55,8 +55,8 @@ is what your app waits for.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
   the flags that changed. An evaluation sees the old set or the new one, never a mix.
 - **A file that fails its checks** is ignored, and the flags already loaded stay in place. That includes broken JSON,
-  a flag whose default is not one of its variants, an older revision, targeting rules, and a file over 4 MiB. Each
-  such file is logged once as a warning, and it counts as a failed poll.
+  a flag whose default is not one of its variants, an older revision, and targeting rules. Each such file is logged
+  once as a warning, and it counts as a failed poll.
 - **A flag that is not in the file** returns the default you passed, with the error code `FLAG_NOT_FOUND`. Asking for
   a flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.
 

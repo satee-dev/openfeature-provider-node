@@ -1,8 +1,6 @@
 import { FlagdCore } from "@openfeature/flagd-core";
 import type { Logger } from "@openfeature/server-sdk";
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
-
 type Flag = { state?: unknown; variants: Record<string, unknown>; defaultVariant: string; metadata?: unknown };
 
 export type FlagSet = {
@@ -26,26 +24,7 @@ export async function flagFilePath(secret: string, sha256Hex: Sha256Hex): Promis
 }
 
 export async function readBody(response: Response): Promise<string> {
-  if (Number(response.headers.get("content-length")) > MAX_BODY_BYTES) {
-    await response.body?.cancel();
-    throw new FlagFileError("file is larger than 4 MiB");
-  }
-  if (!response.body) return "";
-  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-  let text = "";
-  let size = 0;
-  const reader = response.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      throw new FlagFileError("file is larger than 4 MiB");
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return text + decoder.decode();
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await response.arrayBuffer());
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
