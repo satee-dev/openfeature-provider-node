@@ -32,10 +32,18 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 describe("status and events", () => {
   let server: FixtureServer;
   let events: string[];
+  let errorCodes: unknown[];
   let logs: string[];
   const client = () => OpenFeature.getClient("status");
   const handlers = watched.map(
-    (type) => [type, (d?: EventDetails) => events.push(`${type}: ${d?.message ?? ""}`)] as const,
+    (type) =>
+      [
+        type,
+        (d?: EventDetails) => {
+          events.push(`${type}: ${d?.message ?? ""}`);
+          if (type === ProviderEvents.Error) errorCodes.push(d?.errorCode);
+        },
+      ] as const,
   );
   const record = (...args: unknown[]) => logs.push(args.join(" "));
   const recordingLogger = { debug: record, info: record, warn: record, error: record };
@@ -68,6 +76,7 @@ describe("status and events", () => {
   beforeEach(async () => {
     server = await startFixtureServer();
     events = [];
+    errorCodes = [];
     logs = [];
     for (const [type, handler] of handlers) client().addHandler(type, handler);
   });
@@ -94,6 +103,7 @@ describe("status and events", () => {
     assert.equal((await value()).errorCode, "PROVIDER_NOT_READY");
     await morePolls(5);
     assert.deepEqual(events, failedAtStart(NOT_LOADED));
+    assert.deepEqual(errorCodes, ["PROVIDER_NOT_READY"]);
     server.serve(exampleFlags);
     await recovered();
     assert.equal(client().providerStatus, ProviderStatus.READY);
@@ -120,6 +130,7 @@ describe("status and events", () => {
       await start();
       assert.equal(server.requests.length, 1);
       assert.deepEqual(events, failedAtStart(message));
+      assert.deepEqual(errorCodes, ["PROVIDER_NOT_READY"]);
       assert.equal((await value()).errorCode, "PROVIDER_NOT_READY");
       const startedAt = Date.now();
       await morePolls(2);
@@ -144,6 +155,7 @@ describe("status and events", () => {
       await until(() => eventsOf(ProviderEvents.Error).length > 0, "Error");
       await morePolls(2);
       assert.deepEqual(eventsOf(ProviderEvents.Error), reported(ProviderEvents.Error, message));
+      assert.deepEqual(errorCodes, ["GENERAL"]);
       assert.equal(client().providerStatus, ProviderStatus.ERROR);
       assert.equal((await value()).value, true);
       server.serve(exampleFlags);

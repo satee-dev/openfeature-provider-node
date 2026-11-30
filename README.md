@@ -72,7 +72,7 @@ reported once, when it starts, not on every failed poll.
   default you passed, with `PROVIDER_NOT_READY`. Polling carries on at the normal interval. Until that `Error`
   arrives, on the tick after the `await`, `providerStatus` still reads `READY`, so check for the `Error` event or
   evaluate a flag rather than reading the status. A handler added after the failure gets the SDK's replay of the
-  `Error`, without the message.
+  `Error`, without the message or error code.
 - **No successful poll for 60 seconds** after flags were loaded: on the first failed poll 60 seconds or more after the
   last successful one, the provider emits `Stale` with "Could not refresh flags; serving the last good values", and
   keeps serving them. It does not emit `Stale` while an `Error` is already reported.
@@ -84,7 +84,9 @@ reported once, when it starts, not on every failed poll.
 - **Any successful poll** afterwards, including one that finds no change, emits `Ready` and returns polling to the
   normal interval.
 
-The provider never enters the fatal state, so a key that starts working again needs no restart.
+Each `Error` event carries an `errorCode`: `PROVIDER_NOT_READY` while no flags are loaded, the code every evaluation
+returns then, and `GENERAL` while the last good flags are still served. The provider never enters the fatal state, so
+a key that starts working again needs no restart.
 
 It logs each `Error` at `error`, each `Stale` and each ignored file at `warn`, a recovery at `info`, and every other
 failed poll at `debug`. The default logger prints only warnings and errors. Log lines name a key by its last four

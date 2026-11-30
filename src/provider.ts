@@ -213,7 +213,8 @@ export class SateeProvider implements Provider {
     const line = `Satee: ${message} (${this.#keyHint}${reason ? `, ${reason}` : ""})`;
     if (kind === "error") {
       this.#logger.error(line);
-      this.events.emit(ProviderEvents.Error, { message });
+      const errorCode = this.#held ? ErrorCode.GENERAL : ErrorCode.PROVIDER_NOT_READY;
+      this.events.emit(ProviderEvents.Error, { message, errorCode });
     } else {
       this.#logger.warn(line);
       this.events.emit(ProviderEvents.Stale, { message });
