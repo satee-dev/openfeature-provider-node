@@ -43,14 +43,12 @@ type Timing = {
   minPollMs: number;
   startupMs: number;
   startupRetryMs: number;
-  staleAfterMs: number;
   refusedPollMs: number;
 };
 const DEFAULT_TIMING: Timing = {
   minPollMs: 1000,
   startupMs: 5000,
   startupRetryMs: 1000,
-  staleAfterMs: 60_000,
   refusedPollMs: 60_000,
 };
 
@@ -107,7 +105,6 @@ export class SateeProvider implements Provider {
   #etag: string | null = null;
   #rejected: { etag: string | null; reason: string } | undefined;
   #timer: unknown;
-  #lastSuccessAt = 0;
   #refused = false;
   #episode: Episode | undefined;
 
@@ -188,7 +185,6 @@ export class SateeProvider implements Provider {
 
   #report(result: PollResult, atStartup: boolean): void {
     if (result.kind === "loaded" || result.kind === "unchanged") {
-      this.#lastSuccessAt = this.#clock.now();
       this.#refused = false;
       if (this.#episode) {
         this.#episode = undefined;
@@ -209,7 +205,7 @@ export class SateeProvider implements Provider {
     this.#logFailedPoll(result);
     if (!this.#held) {
       if (atStartup) this.#begin("error", "Could not load flags yet", result.reason);
-    } else if (this.#clock.now() - this.#lastSuccessAt >= this.#timing.staleAfterMs) {
+    } else {
       this.#begin("stale", "Could not refresh flags; serving the last good values", result.reason);
     }
   }

@@ -26,7 +26,6 @@ const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32"
 type Known = { reason: string; steps?: string[] };
 const ENV_KEY = "does not read SATEE_SDK_KEY";
 const MISSING_KEY = "words a missing key the same as an invalid one";
-const STALE_LATE = "reports STALE only 60 s after the last success, not on the first failure";
 const LAX_FILE = "accepts a file SPEC.md rejects";
 const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
 const BACKOFF_KEPT = "keeps the 60 s back-off after a later failure that is not a key error";
@@ -39,43 +38,22 @@ const KNOWN_FAILURES: Record<string, Known> = {
   "server-key-from-env": { reason: ENV_KEY },
   "client-key-from-env": { reason: ENV_KEY },
   "no-key": { reason: MISSING_KEY },
-  "broken/truncated.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/html.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/array.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/missing-flags.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/flags-array.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/missing-metadata.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/revision-missing.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/revision-string.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/revision-fraction.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
   "broken/missing-off-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/variant-not-boolean.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/extra-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/default-not-in-variants.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/default-variant-missing.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/state-missing.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/targeting.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
   "broken/targeting-empty.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/duplicate-flag.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/duplicate-revision.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/duplicate-escaped.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/duplicate-published-at.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/duplicate-in-unread-array.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/revision-negative.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
   "broken/revision-too-large.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/metadata-array.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/flag-not-object.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/variants-missing.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
-  "broken/state-lower-case.json": { reason: STALE_LATE, steps: ["#9 expectStatus"] },
   "broken/variants-numbers.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "flags-change": { reason: FLAGS_CHANGED_DISABLED, steps: ["#32 expectEvents"] },
   "key-error-after-failed-start": { reason: ERROR_AGAIN, steps: ["#13 expectEvents"] },
   "key-errors-while-failing": {
-    reason: `${STALE_LATE}; ${BACKOFF_KEPT}`,
+    reason: BACKOFF_KEPT,
     steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
       "#33 expectRequests",
       "#36 expectLogs",
       "#38 expectRequests",
@@ -84,38 +62,8 @@ const KNOWN_FAILURES: Record<string, Known> = {
       "#42 expectLogs",
     ],
   },
-  "poll-429": {
-    reason: STALE_LATE,
-    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#25 expectEvents", "#26 expectLogs"],
-  },
-  "poll-5xx": {
-    reason: STALE_LATE,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#20 expectStatus",
-      "#28 expectEvents",
-      "#29 expectLogs",
-    ],
-  },
-  "poll-broken-json": {
-    reason: STALE_LATE,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#18 expectStatus",
-      "#26 expectEvents",
-      "#27 expectLogs",
-    ],
-  },
-  "poll-lower-revision": {
-    reason: STALE_LATE,
-    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#18 expectStatus"],
-  },
   "poll-missing-variant": {
-    reason: `${STALE_LATE}; ${LAX_FILE}`,
+    reason: LAX_FILE,
     steps: [
       "#11 expectStatus",
       "#12 expectEvents",
@@ -126,55 +74,12 @@ const KNOWN_FAILURES: Record<string, Known> = {
       "#21 evaluate",
     ],
   },
-  "poll-timeout": {
-    reason: STALE_LATE,
-    steps: ["#17 expectStatus", "#18 expectEvents", "#19 expectLogs", "#27 expectEvents", "#28 expectLogs"],
-  },
   "poll-retry-after-cap": {
-    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#16 expectRequests",
-      "#20 expectEvents",
-      "#21 expectLogs",
-      "#24 expectRequests",
-      "#29 expectRequests",
-    ],
+    reason: RETRY_AFTER,
+    steps: ["#16 expectRequests", "#24 expectRequests", "#29 expectRequests"],
   },
-  "poll-retry-after-date": {
-    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#16 expectRequests",
-      "#23 expectRequests",
-      "#27 expectEvents",
-      "#28 expectLogs",
-    ],
-  },
-  "poll-retry-after-ignored": {
-    reason: STALE_LATE,
-    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#79 expectEvents", "#80 expectLogs"],
-  },
-  "poll-retry-after-other-5xx": {
-    reason: STALE_LATE,
-    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#32 expectEvents", "#33 expectLogs"],
-  },
-  "poll-retry-after-seconds": {
-    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#16 expectRequests",
-      "#23 expectRequests",
-      "#27 expectEvents",
-      "#28 expectLogs",
-    ],
-  },
+  "poll-retry-after-date": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
+  "poll-retry-after-seconds": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
   "startup-late-request": { reason: LATE_REQUEST_ABANDONED, steps: ["#17 expectRequests", "#22 expectRequests"] },
   "startup-past-wait": {
     reason: `${STARTUP_EARLY}; ${CHANGED_ON_FIRST_FILE}`,

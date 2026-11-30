@@ -73,9 +73,9 @@ reported once, when it starts, not on every failed poll.
   arrives, on the tick after the `await`, `providerStatus` still reads `READY`, so check for the `Error` event or
   evaluate a flag rather than reading the status. A handler added after the failure gets the SDK's replay of the
   `Error`, without the message or error code.
-- **No successful poll for 60 seconds** after flags were loaded: on the first failed poll 60 seconds or more after the
-  last successful one, the provider emits `Stale` with "Could not refresh flags; serving the last good values", and
-  keeps serving them. It does not emit `Stale` while an `Error` is already reported.
+- **A poll fails** after flags were loaded, for any reason but a `403` or `404` (a timeout, a network error, a `429`
+  or `5xx`, or a file it cannot use): the provider emits `Stale` with "Could not refresh flags; serving the last good
+  values", and keeps serving them. It does not emit `Stale` while an `Error` is already reported.
 - **The key is not found (`404`)**: the provider emits `Error` with "SDK key not found. Check SATEE_SDK_KEY." if no
   flags were loaded yet, or "SDK key no longer valid" if they were. Loaded flags keep being served; with none, every
   flag returns `PROVIDER_NOT_READY`. Polling slows to once a minute, or to `pollIntervalMs` if that is longer.

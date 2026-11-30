@@ -14,7 +14,7 @@ import {
 import { recordingLogger, until } from "./helpers.ts";
 
 const POLL_MS = 20;
-const timing = { minPollMs: POLL_MS, startupMs: 200, startupRetryMs: 50, staleAfterMs: 150, refusedPollMs: 100 };
+const timing = { minPollMs: POLL_MS, startupMs: 200, startupRetryMs: 50, refusedPollMs: 100 };
 const NOT_FOUND = "SDK key not found. Check SATEE_SDK_KEY.";
 const NO_LONGER_VALID = "SDK key no longer valid";
 const REFUSED = "Request refused (403). Check SATEE_SDK_KEY and the base URL.";
@@ -154,12 +154,18 @@ describe("status and events", () => {
     });
   }
 
-  it("reports Stale once no poll has succeeded for a while, then recovers to Ready", async () => {
+  it("reports Stale on the first failed poll, then recovers to Ready", async () => {
     await start();
-    const failingSince = Date.now();
+    const before = server.requests.length;
+    let requestsAtStale = 0;
+    const countRequests = () => {
+      requestsAtStale ||= server.requests.length;
+    };
+    client().addHandler(ProviderEvents.Stale, countRequests);
     server.respondWith(500);
     await until(() => eventsOf(ProviderEvents.Stale).length > 0, "Stale");
-    assert.ok(Date.now() - failingSince >= timing.staleAfterMs - POLL_MS, "Stale came too early");
+    client().removeHandler(ProviderEvents.Stale, countRequests);
+    assert.equal(requestsAtStale - before, 1, "Stale should come with the first failed poll");
     await morePolls(3);
     assert.deepEqual(eventsOf(ProviderEvents.Stale), reported(ProviderEvents.Stale, STALE));
     assert.equal(client().providerStatus, ProviderStatus.STALE);
@@ -204,7 +210,10 @@ describe("status and events", () => {
     await morePolls(4);
     assert.deepEqual(
       logs.filter((line) => !line.startsWith("debug: ")),
-      ["warn: Satee: ignored a flag file for key ending 4Pj6 (file is not a valid flagd configuration)"],
+      [
+        "warn: Satee: ignored a flag file for key ending 4Pj6 (file is not a valid flagd configuration)",
+        `warn: Satee: ${STALE} (key ending 4Pj6, file is not a valid flagd configuration)`,
+      ],
     );
     assert.equal((await value()).value, true);
   });
