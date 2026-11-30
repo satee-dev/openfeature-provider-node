@@ -53,7 +53,8 @@ is what your app waits for.
 - **At start**, `setProviderAndWait` resolves as soon as the first file loads, trying once a second for up to 5
   seconds. A `404` or `403` ends the wait at once. It never rejects.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
-  the flags that changed. An evaluation sees the old set or the new one, never a mix.
+  the flags that were added or removed, whose `state` changed, or that are `ENABLED` in both files and whose
+  `defaultVariant` changed. An evaluation sees the old set or the new one, never a mix.
 - **A file that fails its checks** is ignored, and the flags already loaded stay in place. That includes broken JSON,
   a flag that is not exactly a Satee flag (`state` is `ENABLED` or `DISABLED`, `defaultVariant` is `on` or `off`, and
   `variants` is exactly `on: true` and `off: false`), a revision outside 0 to 2^53 − 1 or older than the one held,

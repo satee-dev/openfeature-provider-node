@@ -142,6 +142,8 @@ export function changedKeys(before: FlagSet["flags"], after: FlagSet["flags"]): 
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => {
     const was = Object.hasOwn(before, key) ? before[key] : undefined;
     const now = Object.hasOwn(after, key) ? after[key] : undefined;
-    return !jsonEqual(was, now);
+    if (was === undefined || now === undefined) return true;
+    if (was.state !== now.state) return true;
+    return now.state === "ENABLED" && was.defaultVariant !== now.defaultVariant;
   });
 }

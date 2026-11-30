@@ -26,13 +26,11 @@ const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32"
 type Known = { reason: string; steps?: string[] };
 const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
 const BACKOFF_KEPT = "keeps the 60 s back-off after a later failure that is not a key error";
-const FLAGS_CHANGED_DISABLED = "names a DISABLED flag whose defaultVariant changed in flagsChanged";
 const STARTUP_EARLY = "ends startup after the last attempt that fits, before the 5 s wait runs out";
 const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the first file after a failed startup";
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
-  "flags-change": { reason: FLAGS_CHANGED_DISABLED, steps: ["#32 expectEvents"] },
   "key-error-after-failed-start": { reason: ERROR_AGAIN, steps: ["#13 expectEvents"] },
   "key-errors-while-failing": {
     reason: BACKOFF_KEPT,

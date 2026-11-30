@@ -90,6 +90,22 @@ describe("polling", () => {
       });
     }
 
+    it("does not name a disabled flag's default or a flag's metadata as a change", async () => {
+      const dark = { state: "DISABLED", variants: { on: true, off: false }, defaultVariant: "off" };
+      server.serve(payloads.revision(43, (file) => (file.flags.dark = dark)));
+      await until(() => changes.length > 0, "ConfigurationChanged");
+      server.serve(
+        payloads.revision(44, (file) => {
+          file.flags.dark = { ...dark, defaultVariant: "on" };
+          file.flags["new-checkout"] = { ...ON, metadata: { owner: "web" } } as typeof ON;
+          file.flags["beta-banner"] = ON;
+        }),
+      );
+      await until(() => changes.length > 1, "a second ConfigurationChanged");
+      await pollsAfter(2);
+      assert.deepEqual(changes, [["dark"], ["beta-banner"]]);
+    });
+
     it("accepts a file with the same revision", async () => {
       server.serve(payloads.revision(42, (file) => (file.flags["beta-banner"] = ON)));
       await until(() => changes.length > 0, "ConfigurationChanged");
