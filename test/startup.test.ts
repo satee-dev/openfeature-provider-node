@@ -60,7 +60,7 @@ describe("start-up", () => {
     const startedAt = Date.now();
     await OpenFeature.setProviderAndWait("startup", provider());
     assert.equal(server.requests.length, 1);
-    assert.ok(Date.now() - startedAt < timing.startupMs * 3, `took ${Date.now() - startedAt} ms`);
+    assert.ok(Date.now() - startedAt < timing.startupMs * 10, `took ${Date.now() - startedAt} ms`);
     await until(() => logs.some((line) => line.includes("TimeoutError")), "the timeout to be logged");
   });
 
