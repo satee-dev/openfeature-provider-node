@@ -116,6 +116,17 @@ describe("polling", () => {
       assert.deepEqual(changes, []);
     });
 
+    it("does not read a rejected file served again, and loads the next new file", async () => {
+      server.serve("{ not json");
+      await pollsAfter(2);
+      // Reading this body would hold each poll until the request times out.
+      server.stallBody();
+      await pollsAfter(3);
+      server.serve(payloads.revision(43, (file) => (file.flags["beta-banner"] = ON)));
+      await until(() => changes.length > 0, "ConfigurationChanged");
+      assert.equal(await client().getBooleanValue("beta-banner", false), true);
+    });
+
     it("ignores a 200 that carries the ETag it already holds", async () => {
       const etag = await currentEtag();
       server.serve(

@@ -92,7 +92,7 @@ export class SateeProvider implements Provider {
   #closed = new AbortController();
   #held: FlagSet | undefined;
   #etag: string | null = null;
-  #rejected: string | undefined;
+  #rejected: { etag: string | null; reason: string } | undefined;
   #timer: NodeJS.Timeout | undefined;
   #lastSuccessAt = 0;
   #refused = false;
@@ -234,6 +234,11 @@ export class SateeProvider implements Provider {
         await response.body?.cancel();
         return { kind: "unchanged" };
       }
+      const rejected = this.#rejected;
+      if (response.status === 200 && etag !== null && etag === rejected?.etag) {
+        await response.body?.cancel();
+        return { kind: "failed", reason: rejected.reason };
+      }
       if (response.status !== 200) {
         await response.body?.cancel();
         if (response.status === 403 || response.status === 404) return { kind: "refused", status: response.status };
@@ -248,8 +253,9 @@ export class SateeProvider implements Provider {
       return { kind: "loaded", changed };
     } catch (error) {
       const reason = describeFailure(error);
-      const ignoredFile = error instanceof FlagFileError && this.#rejected !== (etag ?? reason);
-      if (ignoredFile) this.#rejected = etag ?? reason;
+      const repeat = etag === null && this.#rejected?.etag === null && this.#rejected.reason === reason;
+      const ignoredFile = error instanceof FlagFileError && !repeat;
+      if (ignoredFile) this.#rejected = { etag, reason };
       return { kind: "failed", reason, ignoredFile };
     }
   }
