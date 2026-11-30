@@ -144,7 +144,6 @@ export class SateeProvider implements Provider {
     this.#closed = new AbortController();
     const { signal } = this.#closed;
     this.#episode = undefined;
-    this.#refused = false;
     const deadline = this.#clock.now() + this.#timing.startupMs;
     let result: PollResult;
     for (;;) {
@@ -187,8 +186,8 @@ export class SateeProvider implements Provider {
   }
 
   #report(result: PollResult, atStartup: boolean): void {
+    this.#refused = result.kind === "refused";
     if (result.kind === "loaded" || result.kind === "unchanged") {
-      this.#refused = false;
       if (this.#episode) {
         this.#episode = undefined;
         this.#logger.info(`Satee: flags for ${this.#keyHint} are loading again`);
@@ -200,7 +199,6 @@ export class SateeProvider implements Provider {
       return;
     }
     if (result.kind === "refused") {
-      this.#refused = true;
       if (result.status === 403) this.#begin("error", REFUSED_MESSAGE);
       else this.#begin("error", this.#held ? "SDK key no longer valid" : "SDK key not found. Check SATEE_SDK_KEY.");
       return;

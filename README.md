@@ -81,11 +81,10 @@ reported once, when it starts, not on every failed poll.
   values", and keeps serving them. It does not emit `Stale` while an `Error` is already reported.
 - **The key is not found (`404`)**: the provider emits `Error` with "SDK key not found. Check SATEE_SDK_KEY." if no
   flags were loaded yet, or "SDK key no longer valid" if they were. Loaded flags keep being served; with none, every
-  flag returns `PROVIDER_NOT_READY`. Polling slows to once a minute, or to `pollIntervalMs` if that is longer.
+  flag returns `PROVIDER_NOT_READY`. The next poll waits a minute, or `pollIntervalMs` if that is longer.
 - **The request is refused (`403`)**: the same, with "Request refused (403). Check SATEE_SDK_KEY and the base URL." A
   firewall between your app and Satee can also cause this.
-- **Any successful poll** afterwards, including one that finds no change, emits `Ready` and returns polling to the
-  normal interval.
+- **Any successful poll** afterwards, including one that finds no change, emits `Ready`.
 
 Each `Error` event carries an `errorCode`: `PROVIDER_NOT_READY` while no flags are loaded, the code every evaluation
 returns then, and `GENERAL` while the last good flags are still served. The provider never enters the fatal state, so
