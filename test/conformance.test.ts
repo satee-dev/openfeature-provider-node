@@ -182,7 +182,7 @@ const KNOWN_FAILURES: Record<string, Known> = {
   },
   "startup-retry-after": { reason: RETRY_AFTER, steps: ["#5 expectRequests"] },
   "startup-retry-after-past-wait": {
-    reason: RETRY_AFTER,
+    reason: `${RETRY_AFTER}; ${STARTUP_EARLY}; ${CHANGED_ON_FIRST_FILE}`,
     steps: ["#5 expectRequests", "#6 expectStartup", "#14 expectRequests", "#16 expectRequests", "#18 expectEvents"],
   },
 };

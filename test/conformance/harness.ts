@@ -109,8 +109,10 @@ export class FakeFlagServer {
       const { status, retryAfter } = answer;
       const headers = new Headers();
       if (typeof retryAfter === "string") headers.set("retry-after", retryAfter);
-      else if (retryAfter)
+      else if (retryAfter) {
+        assert.equal(this.now() % 1000, 0, "a dateInSeconds Retry-After must be answered on a whole virtual second");
         headers.set("retry-after", new Date(this.now() + retryAfter.dateInSeconds * 1000).toUTCString());
+      }
       return this.#answer(new Uint8Array(), { status, headers });
     }
     const signal = init?.signal;
