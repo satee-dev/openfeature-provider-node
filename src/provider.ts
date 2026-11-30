@@ -24,7 +24,7 @@ import {
 } from "./flag-file.ts";
 import { VERSION } from "./version.ts";
 
-const KEY_PREFIX = "satee_server_";
+export const KEY_PREFIX = "satee_server_";
 const BROWSER_KEY_PREFIX = "satee_client_";
 const SECRET_FORMAT = /^[1-9A-HJ-NP-Za-km-z]{24}$/;
 const REQUEST_TIMEOUT_MS = 5000;
@@ -67,7 +67,7 @@ type Episode = { kind: "error" | "stale"; message: string };
 export const sha256Hex: Sha256Hex = async (text) => createHash("sha256").update(text).digest("hex");
 
 // Never the message of other errors: fetch puts the whole URL, path id included, in some of them.
-function describeFailure(error: unknown): string {
+export function describeFailure(error: unknown): string {
   if (error instanceof FlagFileError) return error.message;
   if (!(error instanceof Error)) return "unknown error";
   const code = (error.cause as { code?: unknown } | undefined)?.code;

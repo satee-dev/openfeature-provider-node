@@ -1,24 +1,17 @@
 import { OpenFeature } from "@openfeature/server-sdk";
 import { flagFilePath, parseFlagFile, readBody } from "../src/flag-file.ts";
 import { SateeProvider } from "../src/index.ts";
-import { sha256Hex } from "../src/provider.ts";
+import { describeFailure, KEY_PREFIX, sha256Hex } from "../src/provider.ts";
 
-const PREFIX = "satee_server_";
 const sdkKey = process.env.SATEE_SDK_KEY;
 const baseUrl = process.env.SATEE_BASE_URL ?? "https://flags.satee.dev";
-if (!sdkKey?.startsWith(PREFIX)) fail("Set SATEE_SDK_KEY to a key for the test host.");
-const secret = sdkKey.slice(PREFIX.length);
+if (!sdkKey?.startsWith(KEY_PREFIX)) fail("Set SATEE_SDK_KEY to a key for the test host.");
+const secret = sdkKey.slice(KEY_PREFIX.length);
 const keyHint = secret.length > 8 ? `the key ending ${secret.slice(-4)}` : "the key";
 
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
-}
-
-function describe(error: unknown): string {
-  if (!(error instanceof Error)) return "unknown error";
-  const code = (error.cause as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" ? `${error.name}: ${code}` : error.name;
 }
 
 let response: Response;
@@ -27,7 +20,7 @@ try {
     signal: AbortSignal.timeout(10_000),
   });
 } catch (error) {
-  fail(`Could not reach the test host for ${keyHint} (${describe(error)}).`);
+  fail(`Could not reach the test host for ${keyHint} (${describeFailure(error)}).`);
 }
 if (response.status !== 200) fail(`The test host answered HTTP ${response.status} for ${keyHint}.`);
 const file = parseFlagFile(await readBody(response), undefined, console);
