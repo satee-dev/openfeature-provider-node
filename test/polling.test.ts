@@ -204,6 +204,15 @@ describe("polling", () => {
     assert.ok(polls >= 2 && polls <= 13, `${polls} polls in 10 intervals`);
   });
 
+  it("runs a single polling loop when initialized again without a close", async () => {
+    const provider = await startProvider();
+    await provider.initialize();
+    const seen = server.requests.length;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS * 10));
+    const polls = server.requests.length - seen;
+    assert.ok(polls >= 2 && polls <= 13, `${polls} polls in 10 intervals`);
+  });
+
   it("keeps polling when the logger throws", async () => {
     const throwing = {
       ...silent,

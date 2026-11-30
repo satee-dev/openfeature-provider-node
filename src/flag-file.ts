@@ -27,6 +27,11 @@ export async function readBody(response: Response): Promise<string> {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await response.arrayBuffer());
 }
 
+// flagd-core merges file and flag metadata with Object.assign, where an own "__proto__" key (which JSON.parse
+// creates) would set the merged object's prototype.
+const withoutProtoKey = (value: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => key !== "__proto__"));
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -69,14 +74,20 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
     Object.entries(file.flags).map(([key, flag]) => [
       key,
       isObject(flag)
-        ? Object.fromEntries(FLAG_FIELDS.filter((f) => Object.hasOwn(flag, f)).map((f) => [f, flag[f]]))
+        ? Object.fromEntries(
+            FLAG_FIELDS.filter((f) => Object.hasOwn(flag, f)).map((f) => [
+              f,
+              f === "metadata" && isObject(flag[f]) ? withoutProtoKey(flag[f]) : flag[f],
+            ]),
+          )
         : flag,
     ]),
   );
   const invalid = Object.keys(flagsOnly).find((key) => !isFlag(flagsOnly[key]));
   if (invalid !== undefined)
     throw new FlagFileError(`flag "${invalid}" needs variants and a defaultVariant among them`);
-  const revision = isObject(file.metadata) ? file.metadata.revision : undefined;
+  const metadata = isObject(file.metadata) ? withoutProtoKey(file.metadata) : undefined;
+  const revision = metadata?.revision;
   if (typeof revision !== "number" || !Number.isInteger(revision)) {
     throw new FlagFileError("file has no integer metadata.revision");
   }
@@ -90,7 +101,7 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
     error: (...args) => logger.error("Satee: flagd:", ...args),
   });
   try {
-    evaluator.setConfigurations(JSON.stringify({ flags: flagsOnly, metadata: file.metadata }));
+    evaluator.setConfigurations(JSON.stringify({ flags: flagsOnly, metadata }));
   } catch {
     throw new FlagFileError("file is not a valid flagd configuration");
   }

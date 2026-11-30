@@ -126,6 +126,7 @@ export class SateeProvider implements Provider {
   }
 
   async initialize(): Promise<void> {
+    await this.onClose();
     this.#closed = new AbortController();
     const { signal } = this.#closed;
     this.#episode = undefined;

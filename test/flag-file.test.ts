@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { it } from "node:test";
 import { promisify } from "node:util";
-import { FlagFileError, flagFilePath, readBody } from "../src/flag-file.ts";
+import { FlagFileError, flagFilePath, parseFlagFile, readBody } from "../src/flag-file.ts";
 import { sha256Hex } from "../src/provider.ts";
 import { exampleFlags } from "./fixture-server.ts";
 
@@ -35,6 +35,20 @@ it("decodes a character split across chunks, and keeps a leading byte order mark
   const response = streamOf([new Uint8Array([0xef, 0xbb, 0xbf, 0x22, 0xe2]), new Uint8Array([0x82, 0xac, 0x22])]);
   assert.equal(await readBody(response), '\ufeff"€"');
 });
+
+for (const [level, fileMetadata, flagMetadata] of [
+  ["file", `{"revision":1,"publishedAt":"now","__proto__":{"injected":"yes"}}`, `{"owner":"web"}`],
+  ["flag", `{"revision":1,"publishedAt":"now"}`, `{"owner":"web","__proto__":{"injected":"yes"}}`],
+]) {
+  it(`keeps a ${level}-level __proto__ key out of the flag's metadata`, () => {
+    const body = `{"metadata":${fileMetadata},"flags":{"on":{"state":"ENABLED","variants":{"on":true,"off":false},
+      "defaultVariant":"on","metadata":${flagMetadata}}}}`;
+    const silent = { debug() {}, info() {}, warn() {}, error() {} };
+    const resolved = parseFlagFile(body, undefined, silent).evaluator.resolveBooleanEvaluation("on", false, {}, silent);
+    assert.equal(Object.getPrototypeOf(resolved.flagMetadata), Object.prototype);
+    assert.deepEqual({ ...resolved.flagMetadata }, { revision: 1, publishedAt: "now", owner: "web" });
+  });
+}
 
 const blockBuiltins = `
   import { isBuiltin } from "node:module";
