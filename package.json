@@ -19,7 +19,6 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
   },
@@ -51,7 +50,7 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@openfeature/flagd-core": "5.0.0"
+    "@openfeature/flagd-core": "~5.0.0"
   },
   "peerDependencies": {
     "@openfeature/server-sdk": "^1.23.0"
