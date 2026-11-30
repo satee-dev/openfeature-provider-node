@@ -24,7 +24,6 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const MISSING_KEY = "words a missing key the same as an invalid one";
 const LAX_FILE = "accepts a file SPEC.md rejects";
 const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
 const BACKOFF_KEPT = "keeps the 60 s back-off after a later failure that is not a key error";
@@ -34,7 +33,6 @@ const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the firs
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
-  "no-key": { reason: MISSING_KEY },
   "broken/missing-off-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/variant-not-boolean.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/extra-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
@@ -156,8 +154,8 @@ type KeyVector = {
 function configurationError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   if (message.startsWith("This is a browser key")) return "client-key";
-  // Node words a missing key and a malformed one the same way.
-  if (message.startsWith("Satee SDK key is missing or is not a server key")) return "invalid";
+  if (message.startsWith("Satee SDK key is missing")) return "missing";
+  if (message.startsWith("Satee SDK key is not a server key")) return "invalid";
   return `unrecognized: ${message}`;
 }
 

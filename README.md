@@ -40,9 +40,9 @@ Every Satee flag is boolean. Reading a flag is a lookup in memory and never wait
 
 The SDK key is for server code only. Never ship it in browser code: anyone who has it can read every flag.
 
-A missing key, or one that is not `satee_server_` followed by the 24-character secret, throws from the constructor, and so
-does a browser key (`satee_client_`). That is the only time the provider throws: a wrong key is a deployment mistake,
-and it is best caught at start.
+A missing or empty key, one that is not `satee_server_` followed by the 24-character secret, and a browser key
+(`satee_client_`) each throw from the constructor, with a message that says which it is. That is the only time the
+provider throws: a wrong key is a deployment mistake, and it is best caught at start.
 
 ## How it behaves
 

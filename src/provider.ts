@@ -113,13 +113,16 @@ export class SateeProvider implements Provider {
     if (typeof sdkKey === "string" && sdkKey.startsWith(BROWSER_KEY_PREFIX)) {
       throw new Error("This is a browser key. Use the server key from the Setup page.");
     }
+    if (sdkKey === undefined || sdkKey === "") {
+      throw new Error("Satee SDK key is missing. Set SATEE_SDK_KEY to the key from the Setup page.");
+    }
     if (
       typeof sdkKey !== "string" ||
       !sdkKey.startsWith(KEY_PREFIX) ||
       !SECRET_FORMAT.test(sdkKey.slice(KEY_PREFIX.length))
     ) {
       throw new Error(
-        `Satee SDK key is missing or is not a server key ("${KEY_PREFIX}" followed by 24 characters). Set SATEE_SDK_KEY to the key from the Setup page.`,
+        `Satee SDK key is not a server key ("${KEY_PREFIX}" followed by 24 characters). Set SATEE_SDK_KEY to the key from the Setup page.`,
       );
     }
     const baseUrl = (options.baseUrl ?? "https://flags.satee.dev").replace(/\/+$/, "");

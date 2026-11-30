@@ -25,9 +25,16 @@ describe("constructor", () => {
     else process.env.SATEE_SDK_KEY = savedEnvKey;
   });
 
+  for (const sdkKey of [undefined, ""]) {
+    it(`rejects ${JSON.stringify(sdkKey)} as a missing key, naming SATEE_SDK_KEY`, () => {
+      assert.throws(
+        () => new SateeProvider({ sdkKey }),
+        /^Error: Satee SDK key is missing\. Set SATEE_SDK_KEY to the key from the Setup page\.$/,
+      );
+    });
+  }
+
   for (const sdkKey of [
-    undefined,
-    "",
     "abcd1234",
     "satee_sdk_abcd1234",
     "satee_server_",
@@ -44,10 +51,10 @@ describe("constructor", () => {
     "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6\r\n",
     "satee_server_../other?x#9876abcdefghijk",
   ]) {
-    it(`rejects ${JSON.stringify(sdkKey)} with a message naming SATEE_SDK_KEY`, () => {
+    it(`rejects ${JSON.stringify(sdkKey)} as not a server key, naming SATEE_SDK_KEY`, () => {
       assert.throws(
         () => new SateeProvider({ sdkKey: sdkKey as string }),
-        /SATEE_SDK_KEY.*satee_server_|satee_server_.*SATEE_SDK_KEY/,
+        /^Error: Satee SDK key is not a server key \("satee_server_" followed by 24 characters\)\. Set SATEE_SDK_KEY/,
       );
     });
   }
