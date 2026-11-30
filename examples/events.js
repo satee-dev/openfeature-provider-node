@@ -16,8 +16,7 @@ OpenFeature.addHandler(ProviderEvents.Error, (details) => {
 });
 // docs:end
 
-const sdkKey = process.env.SATEE_SDK_KEY;
-await OpenFeature.setProviderAndWait(new SateeProvider({ sdkKey, baseUrl: process.env.SATEE_BASE_URL }));
+await OpenFeature.setProviderAndWait(new SateeProvider({ baseUrl: process.env.SATEE_BASE_URL }));
 
 // Polling does not hold the process open, so keep it running to watch for changes until stopped.
 setInterval(() => {}, 60_000);

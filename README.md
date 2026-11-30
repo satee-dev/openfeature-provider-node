@@ -12,14 +12,14 @@ npm install @openfeature/server-sdk @satee/openfeature-provider
 
 ## Use
 
-Set `SATEE_SDK_KEY` to the key from the Setup page in Satee, then, in an ES module:
+Set `SATEE_SDK_KEY` to the key from the Setup page in Satee. The key is used as it is, so surrounding whitespace or a
+trailing newline makes it invalid. Then, in an ES module:
 
 ```js
 import { OpenFeature } from "@openfeature/server-sdk";
 import { SateeProvider } from "@satee/openfeature-provider";
 
-const sdkKey = process.env.SATEE_SDK_KEY;
-await OpenFeature.setProviderAndWait(new SateeProvider({ sdkKey }));
+await OpenFeature.setProviderAndWait(new SateeProvider());
 
 const flags = OpenFeature.getClient();
 const on = await flags.getBooleanValue("new-checkout", false);
@@ -33,7 +33,7 @@ Every Satee flag is boolean. Reading a flag is a lookup in memory and never wait
 
 | Option           | Default                          | Meaning                                                                                            |
 | ---------------- | -------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `sdkKey`         | required                         | the server key from the Setup page, with its `satee_server_` prefix                                |
+| `sdkKey`         | `SATEE_SDK_KEY`                  | the server key from the Setup page, with its `satee_server_` prefix; a key passed here wins        |
 | `pollIntervalMs` | `5000`                           | time between polls; values below `1000` are raised to `1000`, and `NaN` or `Infinity` means `5000` |
 | `baseUrl`        | `https://flags.satee.dev`        | another host, such as a local server in tests                                                      |
 | `logger`         | warnings and errors to `console` | an object with `debug`, `info`, `warn` and `error`                                                 |

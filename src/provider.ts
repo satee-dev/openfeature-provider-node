@@ -31,7 +31,7 @@ const REQUEST_TIMEOUT_MS = 5000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type SateeProviderOptions = {
-  sdkKey: string | undefined;
+  sdkKey?: string | undefined;
   pollIntervalMs?: number;
   baseUrl?: string;
   logger?: Logger;
@@ -108,8 +108,8 @@ export class SateeProvider implements Provider {
   #refused = false;
   #episode: Episode | undefined;
 
-  constructor(options: SateeProviderOptions) {
-    const sdkKey = options?.sdkKey;
+  constructor(options: SateeProviderOptions = {}) {
+    const sdkKey = options.sdkKey === undefined ? process.env.SATEE_SDK_KEY : options.sdkKey;
     if (typeof sdkKey === "string" && sdkKey.startsWith(BROWSER_KEY_PREFIX)) {
       throw new Error("This is a browser key. Use the server key from the Setup page.");
     }

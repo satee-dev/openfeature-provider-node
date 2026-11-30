@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { ErrorCode, OpenFeature } from "@openfeature/server-sdk";
 import { SateeProvider } from "../src/index.ts";
 import { testTiming } from "../src/provider.ts";
@@ -16,6 +16,15 @@ import {
 import { recordingLogger, silentLogger } from "./helpers.ts";
 
 describe("constructor", () => {
+  const savedEnvKey = process.env.SATEE_SDK_KEY;
+  beforeEach(() => {
+    delete process.env.SATEE_SDK_KEY;
+  });
+  after(() => {
+    if (savedEnvKey === undefined) delete process.env.SATEE_SDK_KEY;
+    else process.env.SATEE_SDK_KEY = savedEnvKey;
+  });
+
   for (const sdkKey of [
     undefined,
     "",
@@ -47,8 +56,15 @@ describe("constructor", () => {
     assert.doesNotThrow(() => new SateeProvider({ sdkKey: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6" }));
   });
 
-  it("rejects a missing options object with a message naming SATEE_SDK_KEY", () => {
-    assert.throws(() => new SateeProvider(undefined as never), /SATEE_SDK_KEY/);
+  it("reads SATEE_SDK_KEY when no key is passed, and a passed key wins over it", () => {
+    process.env.SATEE_SDK_KEY = "satee_client_7Rq2mXv9KpL4nTz8WbY3cHd6";
+    assert.throws(() => new SateeProvider(), /browser key/);
+    assert.throws(() => new SateeProvider({ sdkKey: undefined }), /browser key/);
+    assert.doesNotThrow(() => new SateeProvider({ sdkKey: "satee_server_7Rq2mXv9KpL4nTz8WbY3cHd6" }));
+  });
+
+  it("fails naming SATEE_SDK_KEY when no key is passed and SATEE_SDK_KEY is unset", () => {
+    assert.throws(() => new SateeProvider(), /SATEE_SDK_KEY/);
   });
 
   it("rejects a browser key with a message saying so", () => {

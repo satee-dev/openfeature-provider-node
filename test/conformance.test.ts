@@ -24,7 +24,6 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const ENV_KEY = "does not read SATEE_SDK_KEY";
 const MISSING_KEY = "words a missing key the same as an invalid one";
 const LAX_FILE = "accepts a file SPEC.md rejects";
 const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
@@ -35,8 +34,6 @@ const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the firs
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
-  "server-key-from-env": { reason: ENV_KEY },
-  "client-key-from-env": { reason: ENV_KEY },
   "no-key": { reason: MISSING_KEY },
   "broken/missing-off-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
   "broken/variant-not-boolean.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
