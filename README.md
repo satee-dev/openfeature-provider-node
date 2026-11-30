@@ -58,7 +58,9 @@ is what your app waits for.
   a flag whose default is not one of its variants, an older revision, and targeting rules. Each such file is logged
   once as a warning, and it counts as a failed poll.
 - **A flag that is not in the file** returns the default you passed, with the error code `FLAG_NOT_FOUND`. Asking for
-  a flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.
+  an enabled flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.
+- **A disabled flag** (`state: "DISABLED"`) returns the default you passed, with the reason `DISABLED` and no error
+  code, whichever getter you call.
 
 ### When Satee cannot be reached
 
