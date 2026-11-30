@@ -84,15 +84,18 @@ reported once, when it starts, not on every failed poll.
   flag returns `PROVIDER_NOT_READY`. The next poll waits a minute, or `pollIntervalMs` if that is longer.
 - **The request is refused (`403`)**: the same, with "Request refused (403). Check SATEE_SDK_KEY and the base URL." A
   firewall between your app and Satee can also cause this.
+- **A `404` or `403` while an `Error` is already reported** emits no second `Error`. It is logged at `error` when it
+  differs from what the current `Error` is for, the startup failure or the last `404` or `403`; other failures in
+  between do not count.
 - **Any successful poll** afterwards, including one that finds no change, emits `Ready`.
 
 Each `Error` event carries an `errorCode`: `PROVIDER_NOT_READY` while no flags are loaded, the code every evaluation
 returns then, and `GENERAL` while the last good flags are still served. The provider never enters the fatal state, so
 a key that starts working again needs no restart.
 
-It logs each `Error` at `error`, each `Stale` and each ignored file at `warn`, a recovery at `info`, and every other
-failed poll at `debug`. The default logger prints only warnings and errors. Log lines name a key by its last four
-characters and never include the key or the file URL.
+It logs each `Error`, and each `404` or `403` that changes what an `Error` is for, at `error`, each `Stale` and each
+ignored file at `warn`, a recovery at `info`, and every other failed poll at `debug`. The default logger prints only
+warnings and errors. Log lines name a key by its last four characters and never include the key or the file URL.
 
 [`examples/events.js`](examples/events.js) shows a handler for each of these events.
 

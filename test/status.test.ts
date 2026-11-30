@@ -175,20 +175,25 @@ describe("status and events", () => {
     assert.equal(client().providerStatus, ProviderStatus.READY);
   });
 
-  it("escalates Stale to Error, reports each new refusal, and never falls back to Stale", async () => {
+  it("escalates Stale to Error, logs a new refusal without a second Error, and never falls back to Stale", async () => {
     await start();
     server.respondWith(500);
     await until(() => eventsOf(ProviderEvents.Stale).length > 0, "Stale");
     server.respondWith(403);
     await until(() => eventsOf(ProviderEvents.Error).length === 1, "Error for the 403");
     server.respondWith(404);
-    await until(() => eventsOf(ProviderEvents.Error).length === 2, "Error for the 404");
+    const loggedNoLongerValid = () =>
+      logs.filter((line) => line.startsWith("error: ") && line.includes(NO_LONGER_VALID)).length;
+    await until(() => loggedNoLongerValid() === 1, "the 404 logged");
     server.respondWith(500);
     await morePolls(3);
+    server.respondWith(404);
+    await morePolls(2);
+    assert.equal(loggedNoLongerValid(), 1);
     assert.deepEqual(events, [
       ...reported(ProviderEvents.Ready, ""),
       ...reported(ProviderEvents.Stale, STALE),
-      ...reported(ProviderEvents.Error, REFUSED, NO_LONGER_VALID),
+      ...reported(ProviderEvents.Error, REFUSED),
     ]);
   });
 

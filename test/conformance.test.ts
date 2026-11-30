@@ -24,14 +24,11 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
 const STARTUP_EARLY = "ends startup after the last attempt that fits, before the 5 s wait runs out";
 const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the first file after a failed startup";
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
-  "key-error-after-failed-start": { reason: ERROR_AGAIN, steps: ["#13 expectEvents"] },
-  "key-errors-while-failing": { reason: ERROR_AGAIN, steps: ["#35 expectEvents"] },
   "poll-retry-after-cap": {
     reason: RETRY_AFTER,
     steps: ["#16 expectRequests", "#24 expectRequests", "#29 expectRequests"],

@@ -217,7 +217,7 @@ export class SateeProvider implements Provider {
   }
 
   // An episode runs from the first failure to the next successful poll. A problem is not reported again while it
-  // persists, and Stale never replaces an Error.
+  // persists, Stale never replaces an Error, and a new cause of an Error is logged without a second event.
   #begin(kind: Episode["kind"], message: string, reason?: string): void {
     const current = this.#episode;
     if (current && (kind === "stale" || current.message === message)) return;
@@ -225,6 +225,7 @@ export class SateeProvider implements Provider {
     const line = `Satee: ${message} (${this.#keyHint}${reason ? `, ${reason}` : ""})`;
     if (kind === "error") {
       this.#logger.error(line);
+      if (current?.kind === "error") return;
       const errorCode = this.#held ? ErrorCode.GENERAL : ErrorCode.PROVIDER_NOT_READY;
       this.events.emit(ProviderEvents.Error, { message, errorCode });
     } else {
