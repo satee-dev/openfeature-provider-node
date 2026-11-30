@@ -22,6 +22,7 @@ import {
   readBody,
   type Sha256Hex,
 } from "./flag-file.ts";
+import { retryAfterMs } from "./retry-after.ts";
 import { VERSION } from "./version.ts";
 
 export const KEY_PREFIX = "satee_server_";
@@ -77,7 +78,7 @@ type PollResult =
   | { kind: "loaded"; changed: string[] }
   | { kind: "unchanged" }
   | { kind: "refused"; status: 403 | 404 }
-  | { kind: "failed"; reason: string; ignoredFile?: boolean };
+  | { kind: "failed"; reason: string; ignoredFile?: boolean; retryAfterMs?: number | undefined };
 
 type Episode = { kind: "error" | "stale"; message: string };
 
@@ -107,7 +108,6 @@ export class SateeProvider implements Provider {
   #etag: string | null = null;
   #rejected: { etag: string | null; reason: string } | undefined;
   #timer: unknown;
-  #refused = false;
   #episode: Episode | undefined;
 
   constructor(options: SateeProviderOptions = {}) {
@@ -167,7 +167,7 @@ export class SateeProvider implements Provider {
           return;
         }
         const { result, finishedAt } = first;
-        const retryAt = finishedAt + this.#timing.startupRetryMs;
+        const retryAt = finishedAt + this.#delayAfter(result, this.#timing.startupRetryMs);
         if (result.kind === "failed" && retryAt < deadline) {
           this.#logFailedPoll(result);
           await this.#clock.sleep(Math.max(0, retryAt - this.#clock.now()), signal).catch(() => {});
@@ -190,16 +190,25 @@ export class SateeProvider implements Provider {
   }
 
   // Each start owns its signal, so a poll that outlives a close cannot revive polling after a restart.
-  #scheduleNextPoll(signal: AbortSignal, finishedAt: number): void {
+  #scheduleNextPoll(signal: AbortSignal, finishedAt: number, result: PollResult): void {
     if (signal.aborted) return;
-    const delay = this.#refused ? Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs) : this.#pollIntervalMs;
+    const delay = this.#delayAfter(result, this.#pollIntervalMs);
     this.#timer = this.#clock.setTimeout(
       async () => {
-        const result = await this.#poll(signal);
-        this.#settle(result, signal, false, this.#clock.now());
+        const next = await this.#poll(signal);
+        this.#settle(next, signal, false, this.#clock.now());
       },
       Math.max(0, finishedAt + delay - this.#clock.now()),
     );
+  }
+
+  #delayAfter(result: PollResult, usual: number): number {
+    const backOff = Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs);
+    if (result.kind === "refused") return backOff;
+    if (result.kind === "failed" && result.retryAfterMs !== undefined) {
+      return Math.max(usual, Math.min(result.retryAfterMs, backOff));
+    }
+    return usual;
   }
 
   #settle(result: PollResult, signal: AbortSignal, atStartup: boolean, finishedAt: number): void {
@@ -209,7 +218,7 @@ export class SateeProvider implements Provider {
     } catch {
       // A throwing logger or event handler must not stop polling.
     } finally {
-      this.#scheduleNextPoll(signal, finishedAt);
+      this.#scheduleNextPoll(signal, finishedAt, result);
     }
   }
 
@@ -223,7 +232,6 @@ export class SateeProvider implements Provider {
   }
 
   #report(result: PollResult, atStartup: boolean): void {
-    this.#refused = result.kind === "refused";
     if (result.kind === "loaded" || result.kind === "unchanged") {
       if (this.#episode) {
         this.#episode = undefined;
@@ -248,9 +256,15 @@ export class SateeProvider implements Provider {
     }
   }
 
-  #logFailedPoll(result: { reason: string; ignoredFile?: boolean }): void {
+  #logFailedPoll(result: { reason: string; ignoredFile?: boolean; retryAfterMs?: number | undefined }): void {
     if (result.ignoredFile) this.#logger.warn(`Satee: ignored a flag file for ${this.#keyHint} (${result.reason})`);
-    else this.#logger.debug(`Satee: poll failed for ${this.#keyHint} (${result.reason})`);
+    else {
+      const asked =
+        result.retryAfterMs === undefined
+          ? ""
+          : `, Retry-After ${Math.max(0, Math.floor(result.retryAfterMs / 1000))} s`;
+      this.#logger.debug(`Satee: poll failed for ${this.#keyHint} (${result.reason}${asked})`);
+    }
   }
 
   // An episode runs from the first failure to the next successful poll. A problem is not reported again while it
@@ -293,7 +307,14 @@ export class SateeProvider implements Provider {
       if (response.status !== 200) {
         await response.body?.cancel();
         if (response.status === 403 || response.status === 404) return { kind: "refused", status: response.status };
-        return { kind: "failed", reason: `HTTP ${response.status}` };
+        const readsRetryAfter = response.status === 429 || response.status === 503;
+        return {
+          kind: "failed",
+          reason: `HTTP ${response.status}`,
+          retryAfterMs: readsRetryAfter
+            ? retryAfterMs(response.headers.get("retry-after"), this.#clock.now())
+            : undefined,
+        };
       }
       const next = parseFlagFile(await readBody(response), this.#held?.revision, this.#logger);
       if (signal.aborted) return { kind: "failed", reason: "closed" };

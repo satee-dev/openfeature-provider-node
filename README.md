@@ -51,8 +51,9 @@ change costs one small request. A change made in Satee reaches the file about a 
 is what your app waits for.
 
 - **At start**, `setProviderAndWait` resolves as soon as the first file loads, or after 5 seconds, trying again a
-  second after each failed attempt. A `404` or `403` ends the wait at once. It never rejects. A request still running
-  at 5 seconds is not cut short: it counts as the first poll, and the next request waits until it ends.
+  second after each failed attempt (or later, see `Retry-After` below). A `404` or `403` ends the wait at once. It
+  never rejects. A request still running at 5 seconds is not cut short: it counts as the first poll, and the next
+  request waits until it ends.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
   the flags that were added or removed, whose `state` changed, or that are `ENABLED` in both files and whose
   `defaultVariant` changed. An evaluation sees the old set or the new one, never a mix. The first file the provider
@@ -81,6 +82,9 @@ reported once, when it starts, not on every failed poll.
 - **A poll fails** after flags were loaded, for any reason but a `403` or `404` (a timeout, a network error, a `429`
   or `5xx`, or a file it cannot use): the provider emits `Stale` with "Could not refresh flags; serving the last good
   values", and keeps serving them. It does not emit `Stale` while an `Error` is already reported.
+- **A `429` or `503` with `Retry-After`**, in seconds or as an HTTP date, delays the next request by that wait when
+  it is longer than the usual one, at start too, but never by more than a minute, or `pollIntervalMs` if that is
+  longer. Only that one request is delayed. A header in any other form, or on another status, is ignored.
 - **The key is not found (`404`)**: the provider emits `Error` with "SDK key not found. Check SATEE_SDK_KEY." if no
   flags were loaded yet, or "SDK key no longer valid" if they were. Loaded flags keep being served; with none, every
   flag returns `PROVIDER_NOT_READY`. The next poll waits a minute, or `pollIntervalMs` if that is longer.

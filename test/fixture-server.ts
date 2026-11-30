@@ -44,7 +44,7 @@ export type RecordedRequest = { url: string; headers: IncomingHttpHeaders; aband
 
 type Behavior =
   | { kind: "serve" }
-  | { kind: "status"; status: number }
+  | { kind: "status"; status: number; headers?: Record<string, string> }
   | { kind: "slow"; delayMs: number }
   | { kind: "stallBody" };
 
@@ -53,7 +53,7 @@ export type FixtureServer = {
   readonly requests: RecordedRequest[];
   /** `etag` replaces the computed one; `ignoreIfNoneMatch` answers 200 even when it matches. */
   serve(body: string, options?: { etag?: string; ignoreIfNoneMatch?: boolean }): void;
-  respondWith(status: 404 | 403 | 429 | 500): void;
+  respondWith(status: 404 | 403 | 429 | 500 | 503, headers?: Record<string, string>): void;
   respondSlowly(delayMs: number): void;
   /** Sends the headers and half the body, then never finishes. */
   stallBody(): void;
@@ -88,7 +88,7 @@ export async function startFixtureServer(
       return;
     }
     if (behavior.kind === "status") {
-      res.writeHead(behavior.status).end();
+      res.writeHead(behavior.status, behavior.headers).end();
       return;
     }
     const { body, etag, ignoreIfNoneMatch } = current;
@@ -124,8 +124,8 @@ export async function startFixtureServer(
       current = { body, etag, ignoreIfNoneMatch };
       behavior = { kind: "serve" };
     },
-    respondWith(status) {
-      behavior = { kind: "status", status };
+    respondWith(status, headers) {
+      behavior = { kind: "status", status, ...(headers && { headers }) };
     },
     respondSlowly(delayMs) {
       behavior = { kind: "slow", delayMs };

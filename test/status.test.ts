@@ -98,6 +98,16 @@ describe("status and events", () => {
     assert.equal((await value()).value, true);
   });
 
+  it("logs at debug the wait a failed poll's Retry-After asked for", async () => {
+    server.respondWith(503, { "retry-after": "120" });
+    await start();
+    assert.ok(
+      logs.some(
+        (line) => line.startsWith("debug: Satee: poll failed") && line.endsWith("(HTTP 503, Retry-After 120 s)"),
+      ),
+    );
+  });
+
   it("still reports Error and Ready when the logger throws, and logs to the console instead", async (t) => {
     const fail = () => {
       throw new Error("logger down");

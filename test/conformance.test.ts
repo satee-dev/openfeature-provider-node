@@ -24,20 +24,7 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const RETRY_AFTER = "does not read Retry-After";
-const KNOWN_FAILURES: Record<string, Known> = {
-  "poll-retry-after-cap": {
-    reason: RETRY_AFTER,
-    steps: ["#16 expectRequests", "#24 expectRequests", "#29 expectRequests"],
-  },
-  "poll-retry-after-date": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
-  "poll-retry-after-seconds": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
-  "startup-retry-after": { reason: RETRY_AFTER, steps: ["#5 expectRequests"] },
-  "startup-retry-after-past-wait": {
-    reason: RETRY_AFTER,
-    steps: ["#5 expectRequests", "#14 expectRequests", "#16 expectRequests"],
-  },
-};
+const KNOWN_FAILURES: Record<string, Known> = {};
 
 const pathOf = (sdkKey: string) => flagFilePath(sdkKey.slice("satee_server_".length), sha256Hex);
 const registered = new Set<string>();
