@@ -146,6 +146,10 @@ npm run check:types
 npm run check:consumers
 ```
 
+`npm test` also runs the shared [provider conformance suite](https://github.com/satee-dev/openfeature-provider-conformance),
+pinned as a git submodule in `test/conformance-suite`. Run `git submodule update --init` once after cloning. Checks this
+provider does not pass yet are listed in `test/conformance.test.ts` and report as todo.
+
 `npm run format` fixes formatting and safe lint findings in place. Node versions before 22.18 need
 `NODE_OPTIONS=--experimental-strip-types` to run the tests, the examples and `check:live`.
 
