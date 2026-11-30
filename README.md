@@ -50,8 +50,9 @@ The provider downloads your flag file at start and then checks it every `pollInt
 change costs one small request. A change made in Satee reaches the file about a second later, so the poll interval
 is what your app waits for.
 
-- **At start**, `setProviderAndWait` resolves as soon as the first file loads, trying once a second for up to 5
-  seconds. A `404` or `403` ends the wait at once. It never rejects.
+- **At start**, `setProviderAndWait` resolves as soon as the first file loads, or after 5 seconds, trying again a
+  second after each failed attempt. A `404` or `403` ends the wait at once. It never rejects. A request still running
+  at 5 seconds is not cut short: it counts as the first poll, and the next request waits until it ends.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
   the flags that were added or removed, whose `state` changed, or that are `ENABLED` in both files and whose
   `defaultVariant` changed. An evaluation sees the old set or the new one, never a mix. The first file the provider

@@ -242,18 +242,20 @@ describe("polling", () => {
   }
 });
 
-it("lets a process that only creates the provider exit by itself", async () => {
+it("lets a process that only creates the provider exit by itself, well before the start-up wait", async () => {
   const server = await startFixtureServer();
   const script = `
     import { OpenFeature } from "@openfeature/server-sdk";
     import { SateeProvider } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
     await OpenFeature.setProviderAndWait(new SateeProvider({ sdkKey: process.env.KEY, baseUrl: process.env.URL }));
   `;
+  const startedAt = Date.now();
   try {
     await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], {
       env: { ...process.env, KEY: FIXTURE_SDK_KEY, URL: server.baseUrl },
       timeout: 10_000,
     });
+    assert.ok(Date.now() - startedAt < 3000, `took ${Date.now() - startedAt} ms`);
   } finally {
     await server.close();
   }

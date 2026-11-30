@@ -8,7 +8,7 @@ import { testTiming } from "../src/provider.ts";
 import { FIXTURE_SDK_KEY, type FixtureServer, startFixtureServer } from "./fixture-server.ts";
 import { recordingLogger, until } from "./helpers.ts";
 
-const timing = { minPollMs: 20, startupMs: 200, startupRetryMs: 50 };
+const timing = { minPollMs: 20, startupMs: 200, startupRetryMs: 50, requestMs: 400 };
 
 describe("start-up", () => {
   let server: FixtureServer;
@@ -42,17 +42,22 @@ describe("start-up", () => {
     assert.ok(Date.now() - startedAt >= timing.startupMs - timing.startupRetryMs);
     const attempts = server.requests.length;
     assert.ok(attempts >= 2 && attempts <= timing.startupMs / timing.startupRetryMs + 1, `${attempts} attempts`);
-    await until(() => logs.some((line) => line.includes("Could not load flags yet")), "the start-up Error");
-    assert.equal(logs.filter((line) => line.includes("poll failed") && line.includes("HTTP 500")).length, attempts);
+    let failuresLogged = 0;
+    await until(() => {
+      const errorAt = logs.findIndex((line) => line.includes("Could not load flags yet"));
+      failuresLogged = logs.slice(0, errorAt).filter((line) => line.includes("poll failed")).length;
+      return errorAt >= 0;
+    }, "the start-up Error");
+    assert.equal(failuresLogged, attempts);
   });
 
-  it("gives up on an attempt that outlasts the window instead of trying again", async () => {
+  it("ends at the window while an attempt is in flight, and sends nothing else until that attempt ends", async () => {
     server.respondSlowly(timing.startupMs * 5);
     const startedAt = Date.now();
     await OpenFeature.setProviderAndWait("startup", provider());
-    assert.equal(server.requests.length, 1);
-    assert.ok(Date.now() - startedAt < timing.startupMs * 3, `took ${Date.now() - startedAt} ms`);
+    assert.ok(Date.now() - startedAt < timing.startupMs * 2, `took ${Date.now() - startedAt} ms`);
     await until(() => logs.some((line) => line.includes("TimeoutError")), "the timeout to be logged");
+    assert.equal(server.requests.length, 1);
   });
 
   it("gives up on a body that stops arriving after the headers", async () => {

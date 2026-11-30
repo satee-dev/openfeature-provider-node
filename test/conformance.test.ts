@@ -24,8 +24,6 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const STARTUP_EARLY = "ends startup after the last attempt that fits, before the 5 s wait runs out";
-const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
   "poll-retry-after-cap": {
@@ -34,12 +32,10 @@ const KNOWN_FAILURES: Record<string, Known> = {
   },
   "poll-retry-after-date": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
   "poll-retry-after-seconds": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
-  "startup-late-request": { reason: LATE_REQUEST_ABANDONED, steps: ["#17 expectRequests", "#22 expectRequests"] },
-  "startup-past-wait": { reason: STARTUP_EARLY, steps: ["#5 expectStartup"] },
   "startup-retry-after": { reason: RETRY_AFTER, steps: ["#5 expectRequests"] },
   "startup-retry-after-past-wait": {
-    reason: `${RETRY_AFTER}; ${STARTUP_EARLY}`,
-    steps: ["#5 expectRequests", "#6 expectStartup", "#14 expectRequests", "#16 expectRequests"],
+    reason: RETRY_AFTER,
+    steps: ["#5 expectRequests", "#14 expectRequests", "#16 expectRequests"],
   },
 };
 

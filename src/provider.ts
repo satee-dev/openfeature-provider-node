@@ -27,8 +27,8 @@ import { VERSION } from "./version.ts";
 export const KEY_PREFIX = "satee_server_";
 const BROWSER_KEY_PREFIX = "satee_client_";
 const SECRET_FORMAT = /^[1-9A-HJ-NP-Za-km-z]{24}$/;
-const REQUEST_TIMEOUT_MS = 5000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
+const NOT_LOADED_MESSAGE = "Could not load flags yet";
 
 export type SateeProviderOptions = {
   sdkKey?: string | undefined;
@@ -44,12 +44,14 @@ type Timing = {
   startupMs: number;
   startupRetryMs: number;
   refusedPollMs: number;
+  requestMs: number;
 };
 const DEFAULT_TIMING: Timing = {
   minPollMs: 1000,
   startupMs: 5000,
   startupRetryMs: 1000,
   refusedPollMs: 60_000,
+  requestMs: 5000,
 };
 
 /** Lets tests run the provider on a virtual clock. */
@@ -145,19 +147,41 @@ export class SateeProvider implements Provider {
     const { signal } = this.#closed;
     this.#episode = undefined;
     const deadline = this.#clock.now() + this.#timing.startupMs;
-    let result: PollResult;
-    for (;;) {
-      const attemptAt = this.#clock.now();
-      result = await this.#poll(signal, Math.max(1, deadline - attemptAt));
-      if (signal.aborted) return;
-      const retryAt = Math.max(this.#clock.now(), attemptAt + this.#timing.startupRetryMs);
-      if (result.kind !== "failed" || retryAt >= deadline) break;
-      this.#logFailedPoll(result);
-      await this.#clock.sleep(Math.max(0, retryAt - this.#clock.now()), signal).catch(() => {});
-      if (signal.aborted) return;
+    // Ended once startup is over, so the wait's timer does not hold the process open after a quick start.
+    const startup = new AbortController();
+    const waitRunsOut = this.#clock.sleep(this.#timing.startupMs, AbortSignal.any([signal, startup.signal])).then(
+      () => "ran out" as const,
+      () => "ran out" as const,
+    );
+    // The SDK marks the provider ready once initialize resolves, so each start-up outcome is reported after that.
+    try {
+      for (;;) {
+        const request = this.#poll(signal).then((result) => ({ result, finishedAt: this.#clock.now() }));
+        const first = await Promise.race([request, waitRunsOut]);
+        if (signal.aborted) return;
+        if (first === "ran out") {
+          setImmediate(() => {
+            this.#reportNoFlagsAtStartup(signal, "a request is still in flight");
+            request.then(({ result, finishedAt }) => this.#settle(result, signal, false, finishedAt));
+          });
+          return;
+        }
+        const { result, finishedAt } = first;
+        const retryAt = finishedAt + this.#timing.startupRetryMs;
+        if (result.kind === "failed" && retryAt < deadline) {
+          this.#logFailedPoll(result);
+          await this.#clock.sleep(Math.max(0, retryAt - this.#clock.now()), signal).catch(() => {});
+          if (signal.aborted) return;
+          continue;
+        }
+        if (result.kind === "failed") await waitRunsOut;
+        if (signal.aborted) return;
+        setImmediate(() => this.#settle(result, signal, true, finishedAt));
+        return;
+      }
+    } finally {
+      startup.abort();
     }
-    // The SDK marks the provider ready once this resolves, so a start-up Error must come after that.
-    setImmediate(() => this.#settle(result, signal, true));
   }
 
   async onClose(): Promise<void> {
@@ -166,22 +190,35 @@ export class SateeProvider implements Provider {
   }
 
   // Each start owns its signal, so a poll that outlives a close cannot revive polling after a restart.
-  #scheduleNextPoll(signal: AbortSignal): void {
+  #scheduleNextPoll(signal: AbortSignal, finishedAt: number): void {
     if (signal.aborted) return;
     const delay = this.#refused ? Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs) : this.#pollIntervalMs;
-    this.#timer = this.#clock.setTimeout(async () => {
-      this.#settle(await this.#poll(signal), signal, false);
-    }, delay);
+    this.#timer = this.#clock.setTimeout(
+      async () => {
+        const result = await this.#poll(signal);
+        this.#settle(result, signal, false, this.#clock.now());
+      },
+      Math.max(0, finishedAt + delay - this.#clock.now()),
+    );
   }
 
-  #settle(result: PollResult, signal: AbortSignal, atStartup: boolean): void {
+  #settle(result: PollResult, signal: AbortSignal, atStartup: boolean, finishedAt: number): void {
     if (signal.aborted) return;
     try {
       this.#report(result, atStartup);
     } catch {
       // A throwing logger or event handler must not stop polling.
     } finally {
-      this.#scheduleNextPoll(signal);
+      this.#scheduleNextPoll(signal, finishedAt);
+    }
+  }
+
+  #reportNoFlagsAtStartup(signal: AbortSignal, reason: string): void {
+    if (signal.aborted || this.#held) return;
+    try {
+      this.#begin("error", NOT_LOADED_MESSAGE, reason);
+    } catch {
+      // A throwing logger or event handler must not break the late request's poll.
     }
   }
 
@@ -205,7 +242,7 @@ export class SateeProvider implements Provider {
     }
     this.#logFailedPoll(result);
     if (!this.#held) {
-      if (atStartup) this.#begin("error", "Could not load flags yet", result.reason);
+      if (atStartup) this.#begin("error", NOT_LOADED_MESSAGE, result.reason);
     } else {
       this.#begin("stale", "Could not refresh flags; serving the last good values", result.reason);
     }
@@ -234,14 +271,14 @@ export class SateeProvider implements Provider {
     }
   }
 
-  async #poll(signal: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<PollResult> {
+  async #poll(signal: AbortSignal): Promise<PollResult> {
     const headers: Record<string, string> = { "User-Agent": `satee-openfeature-node/${VERSION}` };
     if (this.#etag !== null) headers["If-None-Match"] = this.#etag;
     let etag: string | null = null;
     try {
       const response = await fetch(await this.#url, {
         headers,
-        signal: AbortSignal.any([this.#clock.timeoutSignal(Math.min(REQUEST_TIMEOUT_MS, timeoutMs)), signal]),
+        signal: AbortSignal.any([this.#clock.timeoutSignal(this.#timing.requestMs), signal]),
       });
       etag = response.headers.get("etag");
       if (response.status === 304 || (response.status === 200 && etag !== null && etag === this.#etag)) {
