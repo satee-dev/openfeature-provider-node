@@ -110,13 +110,15 @@ describe("status and events", () => {
     assert.equal((await value()).value, true);
   });
 
-  it("still reports Error and Ready when the logger throws", async () => {
+  it("still reports Error and Ready when the logger throws, and logs to the console instead", async (t) => {
     const fail = () => {
       throw new Error("logger down");
     };
+    const consoleError = t.mock.method(console, "error", () => {});
     server.respondWith(500);
     await start({ debug: fail, info: fail, warn: fail, error: fail });
     assert.deepEqual(events, failedAtStart(NOT_LOADED));
+    assert.ok(consoleError.mock.calls.some((call) => String(call.arguments[0]).startsWith("Satee:")));
     server.serve(exampleFlags);
     await recovered();
   });

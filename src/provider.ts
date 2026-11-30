@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  DefaultLogger,
   ErrorCode,
   type EvaluationContext,
   type JsonValue,
@@ -9,6 +10,7 @@ import {
   type Provider,
   ProviderEvents,
   type ResolutionDetails,
+  SafeLogger,
   StandardResolutionReasons,
 } from "@openfeature/server-sdk";
 import {
@@ -53,13 +55,6 @@ const DEFAULT_TIMING: Timing = {
 };
 
 const REFUSED_MESSAGE = "Request refused (403). Check SATEE_SDK_KEY and the base URL.";
-
-const consoleLogger: Logger = {
-  debug: () => {},
-  info: () => {},
-  warn: (...args) => console.warn(...args),
-  error: (...args) => console.error(...args),
-};
 
 type PollResult =
   | { kind: "loaded"; changed: string[] }
@@ -118,7 +113,7 @@ export class SateeProvider implements Provider {
     // The first poll reports a rejection; until then it must not reach Node as unhandled, with the key in it.
     this.#url.catch(() => {});
     this.#keyHint = `key ending ${secret.slice(-4)}`;
-    this.#logger = neverThrowing(options.logger ?? consoleLogger);
+    this.#logger = new SafeLogger(options.logger ?? new DefaultLogger());
     this.#timing = { ...DEFAULT_TIMING, ...(options as { [testTiming]?: Partial<Timing> })[testTiming] };
     const requested = options.pollIntervalMs;
     const interval = requested !== undefined && Number.isFinite(requested) ? requested : 5000;
@@ -295,21 +290,4 @@ export class SateeProvider implements Provider {
     }
     return evaluate(held.evaluator);
   }
-}
-
-// A logger that throws must not cost the event that follows its line, so each call is contained.
-function neverThrowing(logger: Logger): Logger {
-  const contain =
-    (write: (...args: unknown[]) => void) =>
-    (...args: unknown[]) => {
-      try {
-        write.apply(logger, args);
-      } catch {}
-    };
-  return {
-    debug: contain(logger.debug),
-    info: contain(logger.info),
-    warn: contain(logger.warn),
-    error: contain(logger.error),
-  };
 }
