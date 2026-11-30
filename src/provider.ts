@@ -54,6 +54,23 @@ const DEFAULT_TIMING: Timing = {
   refusedPollMs: 60_000,
 };
 
+/** Lets tests run the provider on a virtual clock. */
+export const testClock: unique symbol = Symbol("satee.testClock");
+export type Clock = {
+  now(): number;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(timer: unknown): void;
+  sleep(ms: number, signal: AbortSignal): Promise<unknown>;
+  timeoutSignal(ms: number): AbortSignal;
+};
+const REAL_CLOCK: Clock = {
+  now: () => Date.now(),
+  setTimeout: (callback, ms) => setTimeout(callback, ms).unref(),
+  clearTimeout: (timer) => clearTimeout(timer as NodeJS.Timeout),
+  sleep: (ms, signal) => sleep(ms, undefined, { signal }),
+  timeoutSignal: (ms) => AbortSignal.timeout(ms),
+};
+
 const REFUSED_MESSAGE = "Request refused (403). Check SATEE_SDK_KEY and the base URL.";
 
 type PollResult =
@@ -84,11 +101,12 @@ export class SateeProvider implements Provider {
   readonly #logger: Logger;
   readonly #pollIntervalMs: number;
   readonly #timing: Timing;
+  readonly #clock: Clock;
   #closed = new AbortController();
   #held: FlagSet | undefined;
   #etag: string | null = null;
   #rejected: { etag: string | null; reason: string } | undefined;
-  #timer: NodeJS.Timeout | undefined;
+  #timer: unknown;
   #lastSuccessAt = 0;
   #refused = false;
   #episode: Episode | undefined;
@@ -114,6 +132,7 @@ export class SateeProvider implements Provider {
     this.#url.catch(() => {});
     this.#keyHint = `key ending ${secret.slice(-4)}`;
     this.#logger = new SafeLogger(options.logger ?? new DefaultLogger());
+    this.#clock = (options as { [testClock]?: Clock })[testClock] ?? REAL_CLOCK;
     this.#timing = { ...DEFAULT_TIMING, ...(options as { [testTiming]?: Partial<Timing> })[testTiming] };
     const requested = options.pollIntervalMs;
     const interval = requested !== undefined && Number.isFinite(requested) ? requested : 5000;
@@ -126,16 +145,16 @@ export class SateeProvider implements Provider {
     const { signal } = this.#closed;
     this.#episode = undefined;
     this.#refused = false;
-    const deadline = Date.now() + this.#timing.startupMs;
+    const deadline = this.#clock.now() + this.#timing.startupMs;
     let result: PollResult;
     for (;;) {
-      const attemptAt = Date.now();
+      const attemptAt = this.#clock.now();
       result = await this.#poll(signal, Math.max(1, deadline - attemptAt));
       if (signal.aborted) return;
-      const retryAt = Math.max(Date.now(), attemptAt + this.#timing.startupRetryMs);
+      const retryAt = Math.max(this.#clock.now(), attemptAt + this.#timing.startupRetryMs);
       if (result.kind !== "failed" || retryAt >= deadline) break;
       this.#logFailedPoll(result);
-      await sleep(Math.max(0, retryAt - Date.now()), undefined, { signal }).catch(() => {});
+      await this.#clock.sleep(Math.max(0, retryAt - this.#clock.now()), signal).catch(() => {});
       if (signal.aborted) return;
     }
     // The SDK marks the provider ready once this resolves, so a start-up Error must come after that.
@@ -144,16 +163,16 @@ export class SateeProvider implements Provider {
 
   async onClose(): Promise<void> {
     this.#closed.abort();
-    clearTimeout(this.#timer);
+    this.#clock.clearTimeout(this.#timer);
   }
 
   // Each start owns its signal, so a poll that outlives a close cannot revive polling after a restart.
   #scheduleNextPoll(signal: AbortSignal): void {
     if (signal.aborted) return;
     const delay = this.#refused ? Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs) : this.#pollIntervalMs;
-    this.#timer = setTimeout(async () => {
+    this.#timer = this.#clock.setTimeout(async () => {
       this.#settle(await this.#poll(signal), signal, false);
-    }, delay).unref();
+    }, delay);
   }
 
   #settle(result: PollResult, signal: AbortSignal, atStartup: boolean): void {
@@ -169,7 +188,7 @@ export class SateeProvider implements Provider {
 
   #report(result: PollResult, atStartup: boolean): void {
     if (result.kind === "loaded" || result.kind === "unchanged") {
-      this.#lastSuccessAt = Date.now();
+      this.#lastSuccessAt = this.#clock.now();
       this.#refused = false;
       if (this.#episode) {
         this.#episode = undefined;
@@ -190,7 +209,7 @@ export class SateeProvider implements Provider {
     this.#logFailedPoll(result);
     if (!this.#held) {
       if (atStartup) this.#begin("error", "Could not load flags yet", result.reason);
-    } else if (Date.now() - this.#lastSuccessAt >= this.#timing.staleAfterMs) {
+    } else if (this.#clock.now() - this.#lastSuccessAt >= this.#timing.staleAfterMs) {
       this.#begin("stale", "Could not refresh flags; serving the last good values", result.reason);
     }
   }
@@ -224,7 +243,7 @@ export class SateeProvider implements Provider {
     try {
       const response = await fetch(await this.#url, {
         headers,
-        signal: AbortSignal.any([AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, timeoutMs)), signal]),
+        signal: AbortSignal.any([this.#clock.timeoutSignal(Math.min(REQUEST_TIMEOUT_MS, timeoutMs)), signal]),
       });
       etag = response.headers.get("etag");
       if (response.status === 304 || (response.status === 200 && etag !== null && etag === this.#etag)) {
