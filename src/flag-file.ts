@@ -1,7 +1,12 @@
 import { FlagdCore } from "@openfeature/flagd-core";
 import type { Logger } from "@openfeature/server-sdk";
 
-type Flag = { state?: unknown; variants: Record<string, unknown>; defaultVariant: string; metadata?: unknown };
+type Flag = {
+  state: "ENABLED" | "DISABLED";
+  variants: { on: true; off: false };
+  defaultVariant: "on" | "off";
+  metadata?: unknown;
+};
 
 export type FlagSet = {
   readonly revision: number;
@@ -45,14 +50,13 @@ function jsonEqual(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k], b[k]));
 }
 
-const hasTargeting = (flag: unknown) =>
-  isObject(flag) && Object.hasOwn(flag, "targeting") && !jsonEqual(flag.targeting, {});
+const hasTargeting = (flag: unknown) => isObject(flag) && Object.hasOwn(flag, "targeting");
 
 const isFlag = (flag: unknown): flag is Flag =>
   isObject(flag) &&
-  isObject(flag.variants) &&
-  typeof flag.defaultVariant === "string" &&
-  Object.hasOwn(flag.variants, flag.defaultVariant);
+  (flag.state === "ENABLED" || flag.state === "DISABLED") &&
+  (flag.defaultVariant === "on" || flag.defaultVariant === "off") &&
+  jsonEqual(flag.variants, { on: true, off: false });
 
 const FLAG_FIELDS = ["state", "variants", "defaultVariant", "metadata"];
 
@@ -84,12 +88,11 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
     ]),
   );
   const invalid = Object.keys(flagsOnly).find((key) => !isFlag(flagsOnly[key]));
-  if (invalid !== undefined)
-    throw new FlagFileError(`flag "${invalid}" needs variants and a defaultVariant among them`);
+  if (invalid !== undefined) throw new FlagFileError(`flag "${invalid}" is not a Satee flag`);
   const metadata = isObject(file.metadata) ? withoutProtoKey(file.metadata) : undefined;
   const revision = metadata?.revision;
-  if (typeof revision !== "number" || !Number.isInteger(revision)) {
-    throw new FlagFileError("file has no integer metadata.revision");
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
+    throw new FlagFileError("metadata.revision is not an integer from 0 to 2^53 - 1");
   }
   if (heldRevision !== undefined && revision < heldRevision) {
     throw new FlagFileError(`revision ${revision} is older than the held revision ${heldRevision}`);

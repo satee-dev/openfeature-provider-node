@@ -200,7 +200,7 @@ describe("status and events", () => {
     assert.equal((await value()).value, true);
   });
 
-  it("warns once about a file flagd-core rejects, and keeps the last good flags", async () => {
+  it("warns once about a file with a flag in the wrong shape, and keeps the last good flags", async () => {
     await start();
     server.serve(
       payloads.revision(43, (file) => {
@@ -211,8 +211,8 @@ describe("status and events", () => {
     assert.deepEqual(
       logs.filter((line) => !line.startsWith("debug: ")),
       [
-        "warn: Satee: ignored a flag file for key ending 4Pj6 (file is not a valid flagd configuration)",
-        `warn: Satee: ${STALE} (key ending 4Pj6, file is not a valid flagd configuration)`,
+        'warn: Satee: ignored a flag file for key ending 4Pj6 (flag "new-checkout" is not a Satee flag)',
+        `warn: Satee: ${STALE} (key ending 4Pj6, flag "new-checkout" is not a Satee flag)`,
       ],
     );
     assert.equal((await value()).value, true);

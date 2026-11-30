@@ -24,7 +24,7 @@ import {
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
-const LAX_FILE = "accepts a file SPEC.md rejects";
+const REPEATED_NAMES = "accepts a file with a member name repeated in one object";
 const ERROR_AGAIN = "emits PROVIDER_ERROR again for a key error while already in ERROR";
 const BACKOFF_KEPT = "keeps the 60 s back-off after a later failure that is not a key error";
 const FLAGS_CHANGED_DISABLED = "names a DISABLED flag whose defaultVariant changed in flagsChanged";
@@ -33,17 +33,11 @@ const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the firs
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
-  "broken/missing-off-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/variant-not-boolean.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/extra-variant.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/targeting-empty.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/duplicate-flag.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/duplicate-revision.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/duplicate-escaped.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/duplicate-published-at.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/duplicate-in-unread-array.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/revision-too-large.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
-  "broken/variants-numbers.json": { reason: LAX_FILE, steps: ["#8 evaluate", "#9 expectStatus"] },
+  "broken/duplicate-flag.json": { reason: REPEATED_NAMES, steps: ["#8 evaluate", "#9 expectStatus"] },
+  "broken/duplicate-revision.json": { reason: REPEATED_NAMES, steps: ["#8 evaluate", "#9 expectStatus"] },
+  "broken/duplicate-escaped.json": { reason: REPEATED_NAMES, steps: ["#8 evaluate", "#9 expectStatus"] },
+  "broken/duplicate-published-at.json": { reason: REPEATED_NAMES, steps: ["#8 evaluate", "#9 expectStatus"] },
+  "broken/duplicate-in-unread-array.json": { reason: REPEATED_NAMES, steps: ["#8 evaluate", "#9 expectStatus"] },
   "flags-change": { reason: FLAGS_CHANGED_DISABLED, steps: ["#32 expectEvents"] },
   "key-error-after-failed-start": { reason: ERROR_AGAIN, steps: ["#13 expectEvents"] },
   "key-errors-while-failing": {
@@ -55,18 +49,6 @@ const KNOWN_FAILURES: Record<string, Known> = {
       "#40 expectRequests",
       "#41 expectEvents",
       "#42 expectLogs",
-    ],
-  },
-  "poll-missing-variant": {
-    reason: LAX_FILE,
-    steps: [
-      "#11 expectStatus",
-      "#12 expectEvents",
-      "#13 expectLogs",
-      "#14 evaluate",
-      "#15 evaluate",
-      "#18 expectStatus",
-      "#21 evaluate",
     ],
   },
   "poll-retry-after-cap": {

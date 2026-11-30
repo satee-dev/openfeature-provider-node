@@ -81,10 +81,6 @@ describe("polling", () => {
     for (const [name, edit] of [
       ["is removed", (file) => delete file.flags["beta-banner"]],
       ["is disabled", (file) => (file.flags["beta-banner"] = { ...ON, state: "DISABLED", defaultVariant: "off" })],
-      [
-        "has a variant's value changed",
-        (file) => (file.flags["beta-banner"] = { ...ON, variants: { on: false, off: false }, defaultVariant: "off" }),
-      ],
     ] as const satisfies readonly [string, Parameters<typeof payloads.revision>[1]][]) {
       it(`names a flag as changed when it ${name}`, async () => {
         server.serve(payloads.revision(43, edit));

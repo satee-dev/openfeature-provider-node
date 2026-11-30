@@ -55,7 +55,9 @@ is what your app waits for.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
   the flags that changed. An evaluation sees the old set or the new one, never a mix.
 - **A file that fails its checks** is ignored, and the flags already loaded stay in place. That includes broken JSON,
-  a flag whose default is not one of its variants, an older revision, and targeting rules. Each such file is logged
+  a flag that is not exactly a Satee flag (`state` is `ENABLED` or `DISABLED`, `defaultVariant` is `on` or `off`, and
+  `variants` is exactly `on: true` and `off: false`), a revision outside 0 to 2^53 − 1 or older than the one held,
+  and any `targeting` key, even an empty one. Each such file is logged
   once as a warning, and it counts as a failed poll.
 - **A flag that is not in the file** returns the default you passed, with the error code `FLAG_NOT_FOUND`. Asking for
   an enabled flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.
