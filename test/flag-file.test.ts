@@ -37,6 +37,38 @@ it("decodes a character split across chunks, and keeps a leading byte order mark
   assert.equal(await readBody(response), '\ufeff"€"');
 });
 
+const flag = '{"state":"ENABLED","variants":{"on":true,"off":false},"defaultVariant":"on"}';
+const fileWith = (flags: string, extra = "") => `{"metadata":{"revision":1${extra}},"flags":{${flags}}}`;
+
+for (const [what, body] of [
+  ["two flags with the same name", fileWith(`"a":${flag},"a":${flag}`)],
+  ["a name repeated after whitespace", fileWith(`"a":${flag}, "b" :1, "b"\n:2`)],
+  ["a name spelled once with an escape", fileWith(`"a":${flag}`, ',"x":1,"\\u0078":2')],
+  ["a name holding an escaped quote", fileWith(`"a":${flag}`, ',"q\\"":1,"q\\"":2')],
+  ["a name repeated after a value ending in a backslash", fileWith(`"a":${flag}`, ',"z":"\\\\","y":1,"y":2')],
+  ["a name repeated after a tab and a carriage return", fileWith(`"a":${flag}`, ',"t"\t:1,"t"\r:2')],
+  ["a name repeated after a nested object closes", fileWith(`"a":${flag}`, ',"o":{},"o":1')],
+] as const) {
+  it(`rejects a file with ${what}`, () => {
+    assert.throws(() => parseFlagFile(body, undefined, silentLogger), /repeats a member name/);
+  });
+}
+
+for (const [what, body] of [
+  ["the same name in two different objects", fileWith(`"a":${flag},"b":${flag}`)],
+  ["the same name in an object and the object inside it", fileWith(`"a":${flag}`, ',"o":{"o":1}')],
+  ["a value ending in a backslash", fileWith(`"a":${flag}`, ',"z":"\\\\","y":1')],
+  ["a value that looks like a name", fileWith(`"a":${flag}`, ',"x":"x","y":["x", "x"],"z":"\\":"')],
+] as const) {
+  it(`accepts a file with ${what}`, () => {
+    assert.doesNotThrow(() => parseFlagFile(body, undefined, silentLogger));
+  });
+}
+
+it("refuses a body that is only a JSON string without hanging", () => {
+  assert.throws(() => parseFlagFile('"flags"', undefined, silentLogger), /not a Satee flag file/);
+});
+
 for (const [level, fileMetadata, flagMetadata] of [
   ["file", `{"revision":1,"publishedAt":"now","__proto__":{"injected":"yes"}}`, `{"owner":"web"}`],
   ["flag", `{"revision":1,"publishedAt":"now"}`, `{"owner":"web","__proto__":{"injected":"yes"}}`],

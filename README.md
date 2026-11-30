@@ -57,7 +57,7 @@ is what your app waits for.
 - **A file that fails its checks** is ignored, and the flags already loaded stay in place. That includes broken JSON,
   a flag that is not exactly a Satee flag (`state` is `ENABLED` or `DISABLED`, `defaultVariant` is `on` or `off`, and
   `variants` is exactly `on: true` and `off: false`), a revision outside 0 to 2^53 − 1 or older than the one held,
-  and any `targeting` key, even an empty one. Each such file is logged
+  any `targeting` key, even an empty one, and a member name repeated in one object. Each such file is logged
   once as a warning, and it counts as a failed poll.
 - **A flag that is not in the file** returns the default you passed, with the error code `FLAG_NOT_FOUND`. Asking for
   an enabled flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.

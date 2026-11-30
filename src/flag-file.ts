@@ -50,6 +50,32 @@ function jsonEqual(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k], b[k]));
 }
 
+// JSON.parse keeps the last of two members with the same name, where other parsers keep the first or refuse the
+// file, so providers in other languages would serve different flags from it. Expects text JSON.parse accepted.
+function repeatsAName(json: string): boolean {
+  const names: (Set<string> | undefined)[] = [];
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (c === "{") names.push(new Set());
+    else if (c === "[") names.push(undefined);
+    else if (c === "}" || c === "]") names.pop();
+    else if (c === '"') {
+      let end = i + 1;
+      while (end < json.length && json[end] !== '"') end += json[end] === "\\" ? 2 : 1;
+      let next = end + 1;
+      while (/[ \t\n\r]/.test(json.charAt(next))) next++;
+      if (json[next] === ":") {
+        const seen = names.at(-1);
+        const name: string = JSON.parse(json.slice(i, end + 1));
+        if (seen?.has(name)) return true;
+        seen?.add(name);
+      }
+      i = end;
+    }
+  }
+  return false;
+}
+
 const hasTargeting = (flag: unknown) => isObject(flag) && Object.hasOwn(flag, "targeting");
 
 const isFlag = (flag: unknown): flag is Flag =>
@@ -67,6 +93,7 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
   } catch {
     throw new FlagFileError("file is not valid JSON");
   }
+  if (repeatsAName(body)) throw new FlagFileError("file repeats a member name in one object");
   if (!isObject(file) || !isObject(file.flags) || "$evaluators" in file) {
     throw new FlagFileError("file is not a Satee flag file");
   }
