@@ -260,7 +260,7 @@ export class SateeProvider implements Provider {
       }
       const next = parseFlagFile(await readBody(response), this.#held?.revision, this.#logger);
       if (signal.aborted) return { kind: "failed", reason: "closed" };
-      const changed = changedKeys(this.#held?.flags ?? {}, next.flags);
+      const changed = this.#held ? changedKeys(this.#held.flags, next.flags) : [];
       this.#held = next;
       this.#etag = etag;
       this.#rejected = undefined;

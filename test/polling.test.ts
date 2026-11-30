@@ -217,14 +217,14 @@ describe("polling", () => {
     assert.ok(polls >= 2 && polls <= 13, `${polls} polls in 10 intervals`);
   });
 
-  it("loads the flags on a later poll when start-up got none", async () => {
+  it("loads the flags on a later poll when start-up got none, without naming them as changed", async () => {
     server.respondWith(500);
     await startProvider();
     assert.equal((await client().getBooleanDetails("new-checkout", false)).errorCode, "PROVIDER_NOT_READY");
     server.serve(exampleFlags);
-    await until(() => changes.length > 0, "ConfigurationChanged");
-    assert.deepEqual([...(changes[0] ?? [])].sort(), ["beta-banner", "new-checkout"]);
-    assert.equal(await client().getBooleanValue("new-checkout", false), true);
+    await until(async () => await client().getBooleanValue("new-checkout", false), "the flags loaded");
+    await pollsAfter(2);
+    assert.deepEqual(changes, []);
   });
 
   for (const [name, pollIntervalMs] of [

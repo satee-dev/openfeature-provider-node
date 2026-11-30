@@ -25,7 +25,6 @@ import {
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
 const STARTUP_EARLY = "ends startup after the last attempt that fits, before the 5 s wait runs out";
-const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the first file after a failed startup";
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
 const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
@@ -36,14 +35,11 @@ const KNOWN_FAILURES: Record<string, Known> = {
   "poll-retry-after-date": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
   "poll-retry-after-seconds": { reason: RETRY_AFTER, steps: ["#16 expectRequests", "#23 expectRequests"] },
   "startup-late-request": { reason: LATE_REQUEST_ABANDONED, steps: ["#17 expectRequests", "#22 expectRequests"] },
-  "startup-past-wait": {
-    reason: `${STARTUP_EARLY}; ${CHANGED_ON_FIRST_FILE}`,
-    steps: ["#5 expectStartup", "#16 expectEvents"],
-  },
+  "startup-past-wait": { reason: STARTUP_EARLY, steps: ["#5 expectStartup"] },
   "startup-retry-after": { reason: RETRY_AFTER, steps: ["#5 expectRequests"] },
   "startup-retry-after-past-wait": {
-    reason: `${RETRY_AFTER}; ${STARTUP_EARLY}; ${CHANGED_ON_FIRST_FILE}`,
-    steps: ["#5 expectRequests", "#6 expectStartup", "#14 expectRequests", "#16 expectRequests", "#18 expectEvents"],
+    reason: `${RETRY_AFTER}; ${STARTUP_EARLY}`,
+    steps: ["#5 expectRequests", "#6 expectStartup", "#14 expectRequests", "#16 expectRequests"],
   },
 };
 
