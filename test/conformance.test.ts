@@ -20,7 +20,7 @@ import {
   VirtualClock,
 } from "./conformance/harness.ts";
 
-// Where Node and the suite disagree, until the owner settles which side changes. A check with `steps` fails only if
+// Where Node does not pass the suite yet. A check with `steps` fails only if
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
 const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
@@ -34,6 +34,7 @@ const FLAGS_CHANGED_DISABLED = "names a DISABLED flag whose defaultVariant chang
 const STARTUP_EARLY = "ends startup after the last attempt that fits, before the 5 s wait runs out";
 const CHANGED_ON_FIRST_FILE = "emits PROVIDER_CONFIGURATION_CHANGED for the first file after a failed startup";
 const LATE_REQUEST_ABANDONED = "abandons the request in flight when the startup wait runs out";
+const RETRY_AFTER = "does not read Retry-After";
 const KNOWN_FAILURES: Record<string, Known> = {
   "server-key-from-env": { reason: ENV_KEY },
   "client-key-from-env": { reason: ENV_KEY },
@@ -129,10 +130,60 @@ const KNOWN_FAILURES: Record<string, Known> = {
     reason: STALE_LATE,
     steps: ["#17 expectStatus", "#18 expectEvents", "#19 expectLogs", "#27 expectEvents", "#28 expectLogs"],
   },
+  "poll-retry-after-cap": {
+    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
+    steps: [
+      "#11 expectStatus",
+      "#12 expectEvents",
+      "#13 expectLogs",
+      "#16 expectRequests",
+      "#20 expectEvents",
+      "#21 expectLogs",
+      "#24 expectRequests",
+      "#29 expectRequests",
+    ],
+  },
+  "poll-retry-after-date": {
+    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
+    steps: [
+      "#11 expectStatus",
+      "#12 expectEvents",
+      "#13 expectLogs",
+      "#16 expectRequests",
+      "#23 expectRequests",
+      "#27 expectEvents",
+      "#28 expectLogs",
+    ],
+  },
+  "poll-retry-after-ignored": {
+    reason: STALE_LATE,
+    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#79 expectEvents", "#80 expectLogs"],
+  },
+  "poll-retry-after-other-5xx": {
+    reason: STALE_LATE,
+    steps: ["#11 expectStatus", "#12 expectEvents", "#13 expectLogs", "#32 expectEvents", "#33 expectLogs"],
+  },
+  "poll-retry-after-seconds": {
+    reason: `${STALE_LATE}; ${RETRY_AFTER}`,
+    steps: [
+      "#11 expectStatus",
+      "#12 expectEvents",
+      "#13 expectLogs",
+      "#16 expectRequests",
+      "#23 expectRequests",
+      "#27 expectEvents",
+      "#28 expectLogs",
+    ],
+  },
   "startup-late-request": { reason: LATE_REQUEST_ABANDONED, steps: ["#17 expectRequests", "#22 expectRequests"] },
   "startup-past-wait": {
     reason: `${STARTUP_EARLY}; ${CHANGED_ON_FIRST_FILE}`,
     steps: ["#5 expectStartup", "#16 expectEvents"],
+  },
+  "startup-retry-after": { reason: RETRY_AFTER, steps: ["#5 expectRequests"] },
+  "startup-retry-after-past-wait": {
+    reason: RETRY_AFTER,
+    steps: ["#5 expectRequests", "#6 expectStartup", "#14 expectRequests", "#16 expectRequests", "#18 expectEvents"],
   },
 };
 

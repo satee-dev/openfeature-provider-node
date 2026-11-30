@@ -74,7 +74,11 @@ export class VirtualClock implements Clock {
   }
 }
 
-type Answer = { file: { bytes: Uint8Array; etag: string } } | { status: number } | { hang: true };
+type RetryAfter = string | { dateInSeconds: number };
+type Answer =
+  | { file: { bytes: Uint8Array; etag: string } }
+  | { status: number; retryAfter?: RetryAfter }
+  | { hang: true };
 export type Request = { method: string; url: URL; headers: Headers };
 
 /** Stands in for the global fetch: records each request and answers as the last serve step said. */
@@ -83,6 +87,8 @@ export class FakeFlagServer {
   readonly requests: Request[] = [];
   /** Requests whose answer the provider has not yet read to the end or cancelled. A hanging request is not counted. */
   unfinished = 0;
+  /** The wall time a `Retry-After` date counts from. */
+  now: () => number = Date.now;
 
   fetch = async (input: string | URL | globalThis.Request, init?: RequestInit): Promise<Response> => {
     const headers = new Headers(init?.headers);
@@ -99,7 +105,14 @@ export class FakeFlagServer {
       }
       return this.#answer(bytes, { status: 200, headers: { etag, "content-type": "application/json" } });
     }
-    if ("status" in answer) return this.#answer(new Uint8Array(), { status: answer.status });
+    if ("status" in answer) {
+      const { status, retryAfter } = answer;
+      const headers = new Headers();
+      if (typeof retryAfter === "string") headers.set("retry-after", retryAfter);
+      else if (retryAfter)
+        headers.set("retry-after", new Date(this.now() + retryAfter.dateInSeconds * 1000).toUTCString());
+      return this.#answer(new Uint8Array(), { status, headers });
+    }
     const signal = init?.signal;
     return new Promise((_, reject) => {
       if (signal?.aborted) reject(signal.reason);
@@ -187,6 +200,7 @@ export async function runScenario(
   known: ReadonlySet<string> = new Set(),
 ): Promise<Outcome> {
   const clock = new VirtualClock();
+  server.now = clock.now;
   const events: SeenEvent[] = [];
   const seen = { requests: 0, events: 0, logs: 0 };
   const skipped: string[] = [];
@@ -250,8 +264,9 @@ export async function runScenario(
               const { fixture, etag } = step.file as { fixture: string; etag: string };
               const bytes = readFileSync(suiteFile(`fixtures/flag-files/${fixture}`));
               server.answer = { file: { bytes, etag } };
-            } else if (step.status) server.answer = { status: step.status as number };
-            else server.answer = { hang: true };
+            } else if (step.status) {
+              server.answer = { status: step.status as number, retryAfter: step.retryAfter as RetryAfter | undefined };
+            } else server.answer = { hang: true };
             break;
           }
           case "start": {
