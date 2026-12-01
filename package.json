@@ -7,11 +7,11 @@
     "feature-flags",
     "satee"
   ],
-  "homepage": "https://github.com/satee-dev/openfeature-provider-node#readme",
-  "bugs": "https://github.com/satee-dev/openfeature-provider-node/issues",
+  "homepage": "https://github.com/satee-dev/satee-openfeature-provider-node#readme",
+  "bugs": "https://github.com/satee-dev/satee-openfeature-provider-node/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/satee-dev/openfeature-provider-node.git"
+    "url": "git+https://github.com/satee-dev/satee-openfeature-provider-node.git"
   },
   "license": "MIT",
   "author": "Satee",

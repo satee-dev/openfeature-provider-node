@@ -157,7 +157,7 @@ npm run check:types
 npm run check:consumers
 ```
 
-`npm test` also runs the shared [provider conformance suite](https://github.com/satee-dev/openfeature-provider-conformance),
+`npm test` also runs the shared [provider conformance suite](https://github.com/satee-dev/satee-openfeature-provider-conformance),
 pinned as a git submodule in `test/conformance-suite`. Run `git submodule update --init` once after cloning. Checks this
 provider does not pass yet are listed in `test/conformance.test.ts` and report as todo.
 
@@ -192,7 +192,7 @@ The package follows [semver](https://semver.org). While it is at 0.x, the minor 
 release (`0.x.0`) may break the API, and a patch release (`0.x.y`) never does. Pin it with a tilde range, such as
 `~0.3.0`. On a 0.x version the caret range `npm install` writes, `^0.3.0`, also stops before the next minor, so the
 default is safe too. Read the
-[release notes](https://github.com/satee-dev/openfeature-provider-node/releases) before a minor upgrade.
+[release notes](https://github.com/satee-dev/satee-openfeature-provider-node/releases) before a minor upgrade.
 
 ## License
 

@@ -22,7 +22,7 @@ import {
 
 // Where Node does not pass the suite yet. A check with `steps` fails only if
 // a step outside that list fails, or a listed step passes; a check without `steps` runs as a todo as a whole.
-const ISSUE = "https://github.com/satee-dev/openfeature-provider-node/issues/32";
+const ISSUE = "https://github.com/satee-dev/satee-openfeature-provider-node/issues/32";
 type Known = { reason: string; steps?: string[] };
 const KNOWN_FAILURES: Record<string, Known> = {};
 
