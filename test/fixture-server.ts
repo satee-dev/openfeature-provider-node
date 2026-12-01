@@ -46,7 +46,8 @@ type Behavior =
   | { kind: "serve" }
   | { kind: "status"; status: number; headers?: Record<string, string> }
   | { kind: "slow"; delayMs: number }
-  | { kind: "stallBody" };
+  | { kind: "stallBody" }
+  | { kind: "down" };
 
 export type FixtureServer = {
   readonly baseUrl: string;
@@ -57,6 +58,8 @@ export type FixtureServer = {
   respondSlowly(delayMs: number): void;
   /** Sends the headers and half the body, then never finishes. */
   stallBody(): void;
+  /** Resets each request's connection unanswered, like a server that is down, while keeping the port from other servers. */
+  goDown(): void;
   close(): Promise<void>;
 };
 
@@ -64,10 +67,7 @@ function etagOf(body: string): string {
   return `"${createHash("sha256").update(body).digest("hex").slice(0, 16)}"`;
 }
 
-export async function startFixtureServer(
-  initialBody: string = exampleFlags,
-  { port: requestedPort = 0 }: { port?: number } = {},
-): Promise<FixtureServer> {
+export async function startFixtureServer(initialBody: string = exampleFlags): Promise<FixtureServer> {
   let current = { body: initialBody, etag: etagOf(initialBody), ignoreIfNoneMatch: false };
   let behavior: Behavior = { kind: "serve" };
   const requests: RecordedRequest[] = [];
@@ -79,6 +79,10 @@ export async function startFixtureServer(
     res.on("close", () => {
       recorded.abandoned = !res.writableFinished;
     });
+    if (behavior.kind === "down") {
+      req.socket.resetAndDestroy();
+      return;
+    }
     if (!/^\/v1\/[0-9a-f]{32}\/flags\.json$/.test(req.url ?? "")) {
       res.writeHead(403).end();
       return;
@@ -114,7 +118,7 @@ export async function startFixtureServer(
     }
   });
 
-  await new Promise<void>((resolve) => server.listen(requestedPort, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
 
   return {
@@ -132,6 +136,9 @@ export async function startFixtureServer(
     },
     stallBody() {
       behavior = { kind: "stallBody" };
+    },
+    goDown() {
+      behavior = { kind: "down" };
     },
     async close() {
       for (const timer of pending) clearTimeout(timer);

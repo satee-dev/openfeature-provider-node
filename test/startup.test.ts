@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { type Logger, OpenFeature } from "@openfeature/server-sdk";
 import { SateeProvider } from "../src/index.ts";
 import { testTiming } from "../src/provider.ts";
-import { FIXTURE_SDK_KEY, type FixtureServer, startFixtureServer } from "./fixture-server.ts";
+import { exampleFlags, FIXTURE_SDK_KEY, type FixtureServer, startFixtureServer } from "./fixture-server.ts";
 import { recordingLogger, until } from "./helpers.ts";
 
 const timing = { minPollMs: 20, startupMs: 200, startupRetryMs: 50, requestMs: 400 };
@@ -83,18 +83,17 @@ describe("start-up", () => {
   });
 
   it("loads the flags once a server that was down comes back", async () => {
-    const port = Number(new URL(server.baseUrl).port);
-    await server.close();
+    server.goDown();
     await OpenFeature.setProviderAndWait("startup", provider());
     assert.equal((await value()).errorCode, "PROVIDER_NOT_READY");
-    server = await startFixtureServer(undefined, { port });
+    server.serve(exampleFlags);
     await until(async () => (await value()).value, "the file to load");
   });
 });
 
 it("runs the documented snippet to completion within about 5 seconds when Satee is down", async () => {
   const server = await startFixtureServer();
-  await server.close();
+  server.goDown();
   const script = `
     import { OpenFeature } from "@openfeature/server-sdk";
     import { SateeProvider } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
@@ -107,7 +106,7 @@ it("runs the documented snippet to completion within about 5 seconds when Satee 
   const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], {
     env: { ...process.env, SATEE_SDK_KEY: FIXTURE_SDK_KEY, URL: server.baseUrl },
     timeout: 15_000,
-  });
+  }).finally(() => server.close());
   const elapsed = Date.now() - startedAt;
   assert.equal(stdout.trim(), "false");
   assert.ok(elapsed >= 4000 && elapsed < 7500, `took ${elapsed} ms`);

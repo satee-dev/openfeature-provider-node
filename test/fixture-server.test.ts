@@ -68,6 +68,13 @@ describe("fixture server", () => {
     assert.ok(Date.now() - started >= 190);
   });
 
+  it("resets each request's connection while down, and answers again once told to serve", async () => {
+    server.goDown();
+    await assert.rejects(get(path), (error: Error) => (error.cause as { code?: string }).code === "ECONNRESET");
+    server.serve(exampleFlags);
+    assert.equal((await get(path)).status, 200);
+  });
+
   it("records each request with its headers", async () => {
     const seen = server.requests.length;
     await get(path, { "User-Agent": "probe" });
