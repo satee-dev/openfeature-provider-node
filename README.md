@@ -79,9 +79,13 @@ reported once, when it starts, not on every failed poll.
   arrives, on the tick after the `await`, `providerStatus` still reads `READY`, so check for the `Error` event or
   evaluate a flag rather than reading the status. A handler added after the failure gets the SDK's replay of the
   `Error`, without the message or error code.
-- **A poll fails** after flags were loaded, for any reason but a `403` or `404` (a timeout, a network error, a `429`
-  or `5xx`, or a file it cannot use): the provider emits `Stale` with "Could not refresh flags; serving the last good
-  values", and keeps serving them. It does not emit `Stale` while an `Error` is already reported.
+- **Polls fail** after flags were loaded, for any reason but a `403` or `404` (a timeout, a network error, a `429`
+  or `5xx`, or a file it cannot use): the provider keeps serving the last good flags, and a single failed poll reports
+  nothing. Once the last successful poll finished longer ago than `pollIntervalMs`, plus a minute or `pollIntervalMs`
+  if that is longer, plus 15 seconds (80 seconds at the default interval), the provider emits `Stale` with "Could not
+  refresh flags; serving the last good values" within a second, even while a request is still in flight. A successful
+  poll is a new file that passes its checks, or a `304` for the file held. It does not emit `Stale` while an `Error`
+  is already reported.
 - **A `429` or `503` with `Retry-After`**, in seconds or as an HTTP date, delays the next request by that wait when
   it is longer than the usual one, at start too, but never by more than a minute, or `pollIntervalMs` if that is
   longer. Only that one request is delayed. A header in any other form, or on another status, is ignored.

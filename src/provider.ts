@@ -30,6 +30,7 @@ const BROWSER_KEY_PREFIX = "satee_client_";
 const SECRET_FORMAT = /^[1-9A-HJ-NP-Za-km-z]{24}$/;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const NOT_LOADED_MESSAGE = "Could not load flags yet";
+const STALE_MESSAGE = "Could not refresh flags; serving the last good values";
 
 export type SateeProviderOptions = {
   sdkKey?: string | undefined;
@@ -46,6 +47,7 @@ type Timing = {
   startupRetryMs: number;
   refusedPollMs: number;
   requestMs: number;
+  staleMarginMs: number;
 };
 const DEFAULT_TIMING: Timing = {
   minPollMs: 1000,
@@ -53,6 +55,7 @@ const DEFAULT_TIMING: Timing = {
   startupRetryMs: 1000,
   refusedPollMs: 60_000,
   requestMs: 5000,
+  staleMarginMs: 15_000,
 };
 
 /** Lets tests run the provider on a virtual clock. */
@@ -108,6 +111,9 @@ export class SateeProvider implements Provider {
   #etag: string | null = null;
   #rejected: { etag: string | null; reason: string } | undefined;
   #timer: unknown;
+  #staleTimer: unknown;
+  #lastSuccessAt: number | undefined;
+  #lastFailure: string | undefined;
   #episode: Episode | undefined;
 
   constructor(options: SateeProviderOptions = {}) {
@@ -169,6 +175,7 @@ export class SateeProvider implements Provider {
         const { result, finishedAt } = first;
         const retryAt = finishedAt + this.#delayAfter(result, this.#timing.startupRetryMs);
         if (result.kind === "failed" && retryAt < deadline) {
+          this.#lastFailure = result.reason;
           this.#logFailedPoll(result);
           await this.#clock.sleep(Math.max(0, retryAt - this.#clock.now()), signal).catch(() => {});
           if (signal.aborted) return;
@@ -181,12 +188,17 @@ export class SateeProvider implements Provider {
       }
     } finally {
       startup.abort();
+      // Flags kept from before a restart go on ageing, but are not reported Stale before the SDK reports the start.
+      setImmediate(() => {
+        if (this.#lastSuccessAt !== undefined) this.#armStaleTimer(signal, this.#lastSuccessAt + this.#staleBoundMs());
+      });
     }
   }
 
   async onClose(): Promise<void> {
     this.#closed.abort();
     this.#clock.clearTimeout(this.#timer);
+    this.#clock.clearTimeout(this.#staleTimer);
   }
 
   // Each start owns its signal, so a poll that outlives a close cannot revive polling after a restart.
@@ -202,8 +214,35 @@ export class SateeProvider implements Provider {
     );
   }
 
+  #keyErrorBackOffMs(): number {
+    return Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs);
+  }
+
+  // While staleMarginMs is at least three request timeouts, longer than the gap one failed poll can leave between two
+  // successes, so a single failure never reports Stale.
+  #staleBoundMs(): number {
+    return this.#pollIntervalMs + this.#keyErrorBackOffMs() + this.#timing.staleMarginMs;
+  }
+
+  // Re-armed until due, since a timer longer than MAX_TIMER_MS would fire at once.
+  #armStaleTimer(signal: AbortSignal, dueAt: number): void {
+    this.#clock.clearTimeout(this.#staleTimer);
+    if (signal.aborted) return;
+    const wait = Math.min(MAX_TIMER_MS, Math.max(0, dueAt - this.#clock.now()));
+    this.#staleTimer = this.#clock.setTimeout(() => {
+      if (signal.aborted) return;
+      if (this.#clock.now() < dueAt) return this.#armStaleTimer(signal, dueAt);
+      if (this.#episode) return;
+      try {
+        this.#begin("stale", STALE_MESSAGE, this.#lastFailure);
+      } catch {
+        // A throwing logger or event handler must not escape a timer.
+      }
+    }, wait);
+  }
+
   #delayAfter(result: PollResult, usual: number): number {
-    const backOff = Math.max(this.#pollIntervalMs, this.#timing.refusedPollMs);
+    const backOff = this.#keyErrorBackOffMs();
     if (result.kind === "refused") return backOff;
     if (result.kind === "failed" && result.retryAfterMs !== undefined) {
       return Math.max(usual, Math.min(result.retryAfterMs, backOff));
@@ -213,6 +252,11 @@ export class SateeProvider implements Provider {
 
   #settle(result: PollResult, signal: AbortSignal, atStartup: boolean, finishedAt: number): void {
     if (signal.aborted) return;
+    if (result.kind === "loaded" || result.kind === "unchanged") {
+      this.#lastSuccessAt = finishedAt;
+      this.#lastFailure = undefined;
+      this.#armStaleTimer(signal, finishedAt + this.#staleBoundMs());
+    }
     try {
       this.#report(result, atStartup);
     } catch {
@@ -248,12 +292,9 @@ export class SateeProvider implements Provider {
       else this.#begin("error", this.#held ? "SDK key no longer valid" : "SDK key not found. Check SATEE_SDK_KEY.");
       return;
     }
+    this.#lastFailure = result.reason;
     this.#logFailedPoll(result);
-    if (!this.#held) {
-      if (atStartup) this.#begin("error", NOT_LOADED_MESSAGE, result.reason);
-    } else {
-      this.#begin("stale", "Could not refresh flags; serving the last good values", result.reason);
-    }
+    if (!this.#held && atStartup) this.#begin("error", NOT_LOADED_MESSAGE, result.reason);
   }
 
   #logFailedPoll(result: { reason: string; ignoredFile?: boolean; retryAfterMs?: number | undefined }): void {
@@ -267,7 +308,7 @@ export class SateeProvider implements Provider {
     }
   }
 
-  // An episode runs from the first failure to the next successful poll. A problem is not reported again while it
+  // An episode runs from the report of a problem to the next successful poll. A problem is not reported again while it
   // persists, Stale never replaces an Error, and a new cause of an Error is logged without a second event.
   #begin(kind: Episode["kind"], message: string, reason?: string): void {
     const current = this.#episode;

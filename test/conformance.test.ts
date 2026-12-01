@@ -216,7 +216,6 @@ describe("conformance: flag file fixtures", () => {
     const scenario: Scenario = {
       id: fixture.file,
       title: fixture.file,
-      requires: fixture.expect === "rejected" ? ["stale"] : undefined,
       sdkKey: FIXTURE_KEY,
       steps: [
         { step: "serve", file: { fixture: manifest.base, etag: '"base"' } },
@@ -230,7 +229,8 @@ describe("conformance: flag file fixtures", () => {
           ? evaluationSteps(fixture.file, fixture.flags, fixture.absent ?? [])
           : [
               ...evaluationSteps(manifest.base, expectedFlags(manifest.base), []),
-              { step: "expectStatus", status: "STALE", requires: ["status"] } as Step,
+              { step: "expectStatus", status: "READY", requires: ["status"] } as Step,
+              { step: "expectLogs", lines: [{ level: "warn", category: "file-rejected" }], requires: ["logs"] } as Step,
             ]),
       ],
     };

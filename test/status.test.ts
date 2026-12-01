@@ -14,7 +14,8 @@ import {
 import { recordingLogger, until } from "./helpers.ts";
 
 const POLL_MS = 20;
-const timing = { minPollMs: POLL_MS, startupMs: 200, startupRetryMs: 50, refusedPollMs: 100 };
+const timing = { minPollMs: POLL_MS, startupMs: 200, startupRetryMs: 50, refusedPollMs: 100, staleMarginMs: 300 };
+const STALE_BOUND_MS = POLL_MS + timing.refusedPollMs + timing.staleMarginMs;
 const NOT_FOUND = "SDK key not found. Check SATEE_SDK_KEY.";
 const NO_LONGER_VALID = "SDK key no longer valid";
 const REFUSED = "Request refused (403). Check SATEE_SDK_KEY and the base URL.";
@@ -164,18 +165,20 @@ describe("status and events", () => {
     });
   }
 
-  it("reports Stale on the first failed poll, then recovers to Ready", async () => {
+  it("reports Stale once the flags outlive the stale bound, not on a failed poll, then recovers to Ready", async () => {
+    const startedAt = Date.now();
     await start();
-    const before = server.requests.length;
-    let requestsAtStale = 0;
-    const countRequests = () => {
-      requestsAtStale ||= server.requests.length;
-    };
-    client().addHandler(ProviderEvents.Stale, countRequests);
     server.respondWith(500);
+    await morePolls(2);
+    assert.deepEqual(eventsOf(ProviderEvents.Stale), [], "failed polls alone report nothing");
+    assert.equal(client().providerStatus, ProviderStatus.READY);
     await until(() => eventsOf(ProviderEvents.Stale).length > 0, "Stale");
-    client().removeHandler(ProviderEvents.Stale, countRequests);
-    assert.equal(requestsAtStale - before, 1, "Stale should come with the first failed poll");
+    const elapsed = Date.now() - startedAt;
+    assert.ok(elapsed >= STALE_BOUND_MS, `Stale after ${elapsed} ms, before the bound`);
+    assert.ok(
+      logs.includes(`warn: Satee: ${STALE} (key ending 4Pj6, HTTP 500)`),
+      "the Stale line names the last failure",
+    );
     await morePolls(3);
     assert.deepEqual(eventsOf(ProviderEvents.Stale), reported(ProviderEvents.Stale, STALE));
     assert.equal(client().providerStatus, ProviderStatus.STALE);
@@ -207,6 +210,38 @@ describe("status and events", () => {
     ]);
   });
 
+  describe("across a restart", () => {
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it("counts the held flags' age from their last success, not from the restart", async () => {
+      const restarted = provider(logger, { startupMs: 50 });
+      await OpenFeature.setProviderAndWait("status", restarted);
+      server.respondWith(500);
+      await sleep(250);
+      await restarted.onClose();
+      const restartedAt = Date.now();
+      await restarted.initialize();
+      await until(() => eventsOf(ProviderEvents.Stale).length > 0, "Stale");
+      const sinceRestart = Date.now() - restartedAt;
+      assert.ok(
+        sinceRestart < STALE_BOUND_MS,
+        `Stale ${sinceRestart} ms after the restart, as if its age started there`,
+      );
+      assert.equal(client().providerStatus, ProviderStatus.STALE);
+    });
+
+    it("reports flags that outlived the bound Stale only after the restart is reported", async () => {
+      const restarted = provider();
+      await OpenFeature.setProviderAndWait("status", restarted);
+      server.respondWith(500);
+      await until(() => eventsOf(ProviderEvents.Stale).length === 1, "Stale");
+      await restarted.onClose();
+      await restarted.initialize();
+      assert.equal(eventsOf(ProviderEvents.Stale).length, 1, "no Stale before the start is reported");
+      await until(() => eventsOf(ProviderEvents.Stale).length === 2, "Stale after the restart");
+    });
+  });
+
   it("reports an ignored file once, however often it is served, and keeps the last good flags", async () => {
     await start();
     server.serve("{ not json");
@@ -225,10 +260,7 @@ describe("status and events", () => {
     await morePolls(4);
     assert.deepEqual(
       logs.filter((line) => !line.startsWith("debug: ")),
-      [
-        'warn: Satee: ignored a flag file for key ending 4Pj6 (flag "new-checkout" is not a Satee flag)',
-        `warn: Satee: ${STALE} (key ending 4Pj6, flag "new-checkout" is not a Satee flag)`,
-      ],
+      ['warn: Satee: ignored a flag file for key ending 4Pj6 (flag "new-checkout" is not a Satee flag)'],
     );
     assert.equal((await value()).value, true);
   });
