@@ -150,7 +150,7 @@ describe("a file it refuses to load", () => {
     file.flags["new-checkout"].targeting = { if: [true, "on", "off"] };
     const { details, logs } = await load(JSON.stringify(file));
     assert.equal(details.errorCode, ErrorCode.PROVIDER_NOT_READY);
-    assert.match(logs.join("\n"), /^warn: .*carries targeting rules/m);
+    assert.match(logs.join("\n"), /^warn: .*carries targeting other than a rollout/m);
   });
 
   it("refuses flags that are not an object", async () => {
@@ -172,7 +172,7 @@ describe("a file it refuses to load", () => {
     const sdkKey = "satee_server_Ab3dEf5gHj7kMn9pQr2s9876";
     const { logs, server } = await load(exampleFlags, sdkKey);
     const url = server.requests[0]?.url ?? "";
-    const pathId = /^\/v1\/([0-9a-f]{32})\/flags\.json$/.exec(url)?.[1];
+    const pathId = /^\/v2\/([0-9a-f]{32})\/flags\.json$/.exec(url)?.[1];
     assert.ok(pathId, url);
     assert.match(logs.join("\n"), /^error: .*SDK key not found\. Check SATEE_SDK_KEY\. \(key ending 9876\)/m);
   });

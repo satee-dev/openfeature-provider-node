@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { it } from "node:test";
 import { promisify } from "node:util";
-import { FlagFileError, flagFilePath, parseFlagFile, readBody } from "../src/flag-file.ts";
+import { changedKeys, FlagFileError, flagFilePath, parseFlagFile, readBody } from "../src/flag-file.ts";
 import { sha256Hex } from "../src/provider.ts";
 import { exampleFlags } from "./fixture-server.ts";
 import { silentLogger } from "./helpers.ts";
@@ -10,7 +10,7 @@ import { silentLogger } from "./helpers.ts";
 it("derives the file path from the key as the published test vector says", async () => {
   assert.equal(
     await flagFilePath("7Rq2mXv9KpL4nTz8WbY3cHd6", sha256Hex),
-    "/v1/b0c0c965477220edb232a9cabcfb54fc/flags.json",
+    "/v2/b0c0c965477220edb232a9cabcfb54fc/flags.json",
   );
 });
 
@@ -65,6 +65,26 @@ for (const [what, body] of [
   });
 }
 
+const rolledOut = (share: number, state = "ENABLED") =>
+  `{"state":"${state}","variants":{"on":true,"off":false},"defaultVariant":"off",` +
+  `"targeting":{"fractional":[["on",${share}],["off",${100 - share}]]}}`;
+
+it("hands flagd-core a rolled-out flag without its targeting, so none of the file's JSON Logic runs", () => {
+  const file = parseFlagFile(fileWith(`"r":${rolledOut(100)}`), undefined, silentLogger);
+  const resolved = file.evaluator.resolveBooleanEvaluation("r", true, { targetingKey: "user-00040" }, silentLogger);
+  assert.equal(resolved.reason, "STATIC");
+  assert.equal(resolved.value, false);
+  assert.equal(file.flags.r?.rollout?.share, 100);
+});
+
+it("names a flag enabled in both files as changed when its share changes or it goes between plain and rolled out", () => {
+  const plain = '{"state":"ENABLED","variants":{"on":true,"off":false},"defaultVariant":"off"}';
+  const flagsOf = (flags: string) => parseFlagFile(fileWith(flags), undefined, silentLogger).flags;
+  const before = flagsOf(`"share":${rolledOut(10)},"same":${rolledOut(10)},"starts":${plain},"ends":${rolledOut(10)}`);
+  const after = flagsOf(`"share":${rolledOut(50)},"same":${rolledOut(10)},"starts":${rolledOut(10)},"ends":${plain}`);
+  assert.deepEqual(changedKeys(before, after).sort(), ["ends", "share", "starts"]);
+});
+
 it("refuses a body that is only a JSON string without hanging", () => {
   assert.throws(() => parseFlagFile('"flags"', undefined, silentLogger), /not a Satee flag file/);
 });
@@ -118,7 +138,7 @@ it("imports no Node built-ins of its own and runs on a Web Crypto hash without B
     { env: { FLAGS: exampleFlags, NODE_OPTIONS: process.env.NODE_OPTIONS ?? "" }, timeout: 10_000 },
   );
   assert.deepEqual(JSON.parse(stdout), {
-    path: "/v1/b0c0c965477220edb232a9cabcfb54fc/flags.json",
+    path: "/v2/b0c0c965477220edb232a9cabcfb54fc/flags.json",
     revision: 42,
     changed: ["beta-banner", "new-checkout"],
   });

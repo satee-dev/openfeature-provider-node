@@ -19,10 +19,12 @@ import {
   type FlagSet,
   flagFilePath,
   parseFlagFile,
+  type Rollout,
   readBody,
   type Sha256Hex,
 } from "./flag-file.ts";
 import { retryAfterMs } from "./retry-after.ts";
+import { isRolledOutTo } from "./rollout.ts";
 import { VERSION } from "./version.ts";
 
 export const KEY_PREFIX = "satee_server_";
@@ -93,6 +95,16 @@ export function describeFailure(error: unknown): string {
   if (!(error instanceof Error)) return "unknown error";
   const code = (error.cause as { code?: unknown } | undefined)?.code;
   return typeof code === "string" ? `${error.name}: ${code}` : error.name;
+}
+
+// A caller without a usable key gets the flag's off value, not an error: on an error the SDK returns the caller's default,
+// so a caller passing true would turn a 10% rollout on for every keyless request.
+function resolveRollout(rollout: Rollout, targetingKey: unknown): ResolutionDetails<boolean> {
+  if (typeof targetingKey !== "string" || targetingKey === "") {
+    return { value: false, variant: "off", reason: StandardResolutionReasons.DEFAULT };
+  }
+  const on = isRolledOutTo(rollout.prefix, targetingKey, rollout.share);
+  return { value: on, variant: on ? "on" : "off", reason: StandardResolutionReasons.TARGETING_MATCH };
 }
 
 export class SateeProvider implements Provider {
@@ -374,15 +386,26 @@ export class SateeProvider implements Provider {
   }
 
   resolveBooleanEvaluation(key: string, defaultValue: boolean, context: EvaluationContext, logger: Logger) {
-    return this.#resolve((flags) => flags.resolveBooleanEvaluation(key, defaultValue, context, logger), defaultValue);
+    return this.#resolve((held) => {
+      const resolved = held.evaluator.resolveBooleanEvaluation(key, defaultValue, context, logger);
+      const flag = Object.hasOwn(held.flags, key) ? held.flags[key] : undefined;
+      if (flag?.state !== "ENABLED" || flag.rollout === undefined) return resolved;
+      return { ...resolved, ...resolveRollout(flag.rollout, context.targetingKey) };
+    }, defaultValue);
   }
 
   resolveStringEvaluation(key: string, defaultValue: string, context: EvaluationContext, logger: Logger) {
-    return this.#resolve((flags) => flags.resolveStringEvaluation(key, defaultValue, context, logger), defaultValue);
+    return this.#resolve(
+      (held) => held.evaluator.resolveStringEvaluation(key, defaultValue, context, logger),
+      defaultValue,
+    );
   }
 
   resolveNumberEvaluation(key: string, defaultValue: number, context: EvaluationContext, logger: Logger) {
-    return this.#resolve((flags) => flags.resolveNumberEvaluation(key, defaultValue, context, logger), defaultValue);
+    return this.#resolve(
+      (held) => held.evaluator.resolveNumberEvaluation(key, defaultValue, context, logger),
+      defaultValue,
+    );
   }
 
   resolveObjectEvaluation<T extends JsonValue>(
@@ -391,10 +414,13 @@ export class SateeProvider implements Provider {
     context: EvaluationContext,
     logger: Logger,
   ) {
-    return this.#resolve((flags) => flags.resolveObjectEvaluation(key, defaultValue, context, logger), defaultValue);
+    return this.#resolve(
+      (held) => held.evaluator.resolveObjectEvaluation(key, defaultValue, context, logger),
+      defaultValue,
+    );
   }
 
-  async #resolve<T>(evaluate: (flags: FlagSet["evaluator"]) => ResolutionDetails<T>, defaultValue: T) {
+  async #resolve<T>(evaluate: (held: FlagSet) => ResolutionDetails<T>, defaultValue: T) {
     const held = this.#held;
     if (!held) {
       return {
@@ -404,6 +430,6 @@ export class SateeProvider implements Provider {
         errorMessage: "Satee flags are not loaded yet",
       };
     }
-    return evaluate(held.evaluator);
+    return evaluate(held);
   }
 }

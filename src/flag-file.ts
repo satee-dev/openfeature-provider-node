@@ -1,11 +1,16 @@
 import { FlagdCore } from "@openfeature/flagd-core";
 import type { Logger } from "@openfeature/server-sdk";
+import { bucketingPrefix } from "./rollout.ts";
+
+/** A flag on for the targeting keys whose bucket is below `share`; `prefix` is the flag's `bucketingPrefix`. */
+export type Rollout = { readonly share: number; readonly prefix: Uint8Array };
 
 type Flag = {
   state: "ENABLED" | "DISABLED";
   variants: { on: true; off: false };
   defaultVariant: "on" | "off";
   metadata?: unknown;
+  rollout?: Rollout;
 };
 
 export type FlagSet = {
@@ -25,7 +30,7 @@ export async function flagFilePath(secret: string, sha256Hex: Sha256Hex): Promis
   const hash = await sha256Hex(`satee-flags-v1:${secret}`);
   if (!/^[0-9a-f]{64}$/.test(hash)) throw new FlagFileError("hash is not SHA-256 hex");
   const pathId = hash.slice(0, 32);
-  return `/v1/${pathId}/flags.json`;
+  return `/v2/${pathId}/flags.json`;
 }
 
 export async function readBody(response: Response): Promise<string> {
@@ -76,7 +81,27 @@ function repeatsAName(json: string): boolean {
   return false;
 }
 
-const hasTargeting = (flag: unknown) => isObject(flag) && Object.hasOwn(flag, "targeting");
+const hasTargeting = (flag: unknown): flag is Record<string, unknown> =>
+  isObject(flag) && Object.hasOwn(flag, "targeting");
+
+const isWeight = (bucket: unknown, variant: string): bucket is [string, number] =>
+  Array.isArray(bucket) &&
+  bucket.length === 2 &&
+  bucket[0] === variant &&
+  Number.isInteger(bucket[1]) &&
+  bucket[1] >= 0 &&
+  bucket[1] <= 100;
+
+// The only targeting a Satee flag may carry, written one way so that every provider reads it alike. Returns the
+// share of a rollout, or undefined for any other targeting.
+function shareOf(targeting: unknown): number | undefined {
+  if (!isObject(targeting) || Object.keys(targeting).length !== 1 || !Object.hasOwn(targeting, "fractional")) return;
+  const buckets = targeting.fractional;
+  if (!Array.isArray(buckets) || buckets.length !== 2) return;
+  const [on, off] = buckets;
+  if (!isWeight(on, "on") || !isWeight(off, "off") || on[1] + off[1] !== 100) return;
+  return on[1];
+}
 
 const isFlag = (flag: unknown): flag is Flag =>
   isObject(flag) &&
@@ -97,10 +122,19 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
   if (!isObject(file) || !isObject(file.flags) || "$evaluators" in file) {
     throw new FlagFileError("file is not a Satee flag file");
   }
-  if (Object.values(file.flags).some(hasTargeting)) throw new FlagFileError("file carries targeting rules");
+  const shares = new Map<string, number>();
+  for (const [key, flag] of Object.entries(file.flags)) {
+    if (!hasTargeting(flag)) continue;
+    const share = shareOf(flag.targeting);
+    if (share === undefined || flag.defaultVariant !== "off") {
+      throw new FlagFileError(`flag "${key}" carries targeting other than a rollout`);
+    }
+    shares.set(key, share);
+  }
   // Targeting is JSON Logic that flagd-core runs on the event loop, where a few hundred bytes can
   // block it for minutes. flagd-core reads keys this check cannot see (inherited through a flag's
-  // "__proto__"), so it gets a body holding only the fields copied here.
+  // "__proto__"), so it gets a body holding only the fields copied here, and rollouts are bucketed
+  // from the share alone.
   const flagsOnly = Object.fromEntries(
     Object.entries(file.flags).map(([key, flag]) => [
       key,
@@ -135,7 +169,13 @@ export function parseFlagFile(body: string, heldRevision: number | undefined, lo
   } catch {
     throw new FlagFileError("file is not a valid flagd configuration");
   }
-  return { revision, flags: flagsOnly as Record<string, Flag>, evaluator };
+  const flags = Object.fromEntries(
+    Object.entries(flagsOnly as Record<string, Flag>).map(([key, flag]) => {
+      const share = shares.get(key);
+      return [key, share === undefined ? flag : { ...flag, rollout: { share, prefix: bucketingPrefix(key) } }];
+    }),
+  );
+  return { revision, flags, evaluator };
 }
 
 export function changedKeys(before: FlagSet["flags"], after: FlagSet["flags"]): string[] {
@@ -144,6 +184,9 @@ export function changedKeys(before: FlagSet["flags"], after: FlagSet["flags"]): 
     const now = Object.hasOwn(after, key) ? after[key] : undefined;
     if (was === undefined || now === undefined) return true;
     if (was.state !== now.state) return true;
-    return now.state === "ENABLED" && was.defaultVariant !== now.defaultVariant;
+    return (
+      now.state === "ENABLED" &&
+      (was.defaultVariant !== now.defaultVariant || was.rollout?.share !== now.rollout?.share)
+    );
   });
 }

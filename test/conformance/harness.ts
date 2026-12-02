@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   type Client,
+  type EvaluationContext,
   type EvaluationDetails,
   type EventDetails,
   type FlagValue,
@@ -16,8 +17,14 @@ import { type Clock, testClock } from "../../src/provider.ts";
 export const suiteFile = (path: string) => new URL(`../conformance-suite/${path}`, import.meta.url);
 export const readSuiteJson = <T>(path: string): T => JSON.parse(readFileSync(suiteFile(path), "utf8")) as T;
 
-export type Capability = "status" | "events" | "stale" | "logs";
-export const CAPABILITIES: ReadonlySet<Capability> = new Set(["status", "events", "stale", "logs"]);
+export type Capability = "status" | "events" | "stale" | "logs" | "non-string-targeting-key";
+export const CAPABILITIES: ReadonlySet<Capability> = new Set([
+  "status",
+  "events",
+  "stale",
+  "logs",
+  "non-string-targeting-key",
+]);
 
 type Timer = { at: number; seq: number; fire: () => void };
 
@@ -175,7 +182,8 @@ export function assertNoLeaks(lines: LogLine[], sdkKey: string, path: string) {
 }
 
 type Evaluation = { value: unknown; reason: string; variant?: string; errorCode?: string };
-export type Step = { step: string; requires?: Capability[]; [field: string]: unknown };
+/** `about` names what a generated step checks, so a failure among thousands of steps can be traced to its data. */
+export type Step = { step: string; requires?: Capability[]; about?: string; [field: string]: unknown };
 export type Scenario = {
   id: string;
   title: string;
@@ -250,7 +258,7 @@ export async function runScenario(
 
   try {
     for (const [index, step] of scenario.steps.entries()) {
-      const label = `#${index + 1} ${step.step}`;
+      const label = `#${index + 1} ${step.step}${step.about ? ` (${step.about})` : ""}`;
       const name = `${scenario.id} ${label}`;
       const missing = step.requires?.filter((c) => !CAPABILITIES.has(c)) ?? [];
       if (missing.length > 0) {
@@ -367,11 +375,13 @@ function checkRequests(name: string, step: Step, requests: Request[]) {
 async function checkEvaluation(name: string, step: Step, client: Client) {
   const flag = step.flag as string;
   const fallback = step.default;
+  // Typed as a string, but the SDK hands a context from JavaScript to the provider as it is.
+  const context = "targetingKey" in step ? ({ targetingKey: step.targetingKey } as EvaluationContext) : {};
   const evaluations: Record<string, () => Promise<EvaluationDetails<FlagValue>>> = {
-    boolean: () => client.getBooleanDetails(flag, fallback as boolean),
-    string: () => client.getStringDetails(flag, fallback as string),
-    number: () => client.getNumberDetails(flag, fallback as number),
-    object: () => client.getObjectDetails(flag, fallback as JsonValue),
+    boolean: () => client.getBooleanDetails(flag, fallback as boolean, context),
+    string: () => client.getStringDetails(flag, fallback as string, context),
+    number: () => client.getNumberDetails(flag, fallback as number, context),
+    object: () => client.getObjectDetails(flag, fallback as JsonValue, context),
   };
   const evaluate = evaluations[step.type as string];
   if (!evaluate) throw new Error(`${name}: unknown type`);

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 
 export const FIXTURE_SDK_KEY = "satee_server_Fx7Tz3Qm9Kw2Rb5Nc8Hd4Pj6";
 export const FIXTURE_PATH_ID = "e87ce875c863429f8b36180a6e0c3ab3";
-export const FIXTURE_PATH = `/v1/${FIXTURE_PATH_ID}/flags.json`;
+export const FIXTURE_PATH = `/v2/${FIXTURE_PATH_ID}/flags.json`;
 
 export const exampleFlags = readFileSync(new URL("./fixtures/flags.example.json", import.meta.url), "utf8");
 
@@ -83,7 +83,7 @@ export async function startFixtureServer(initialBody: string = exampleFlags): Pr
       req.socket.resetAndDestroy();
       return;
     }
-    if (!/^\/v1\/[0-9a-f]{32}\/flags\.json$/.test(req.url ?? "")) {
+    if (!/^\/v2\/[0-9a-f]{32}\/flags\.json$/.test(req.url ?? "")) {
       res.writeHead(403).end();
       return;
     }

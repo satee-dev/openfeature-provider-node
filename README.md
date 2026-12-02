@@ -29,6 +29,33 @@ Every Satee flag is boolean. Reading a flag is a lookup in memory and never wait
 
 [`examples/`](examples) has runnable versions of this snippet, of event handlers, and of shutting down on `SIGTERM`.
 
+### Percentage rollouts
+
+A flag can be rolled out to a share of your users, such as 10%. The provider picks those users by the targeting key of
+the evaluation context, so pass one, such as the user's ID as a string:
+
+```js
+const on = await flags.getBooleanValue("new-checkout", false, { targetingKey: String(user.id) });
+```
+
+- **Sticky.** A targeting key gets the same answer every time, in every process, and in Satee's providers for other
+  languages.
+- **Independent per flag.** Two flags rolled out to 10% are on for different users, not for the same 10%.
+- **Raising the share keeps users.** Everyone who was on stays on and more users join; lowering the share only turns
+  users off.
+- **Close to N%, not exactly N%.** Each targeting key lands in one of 100 buckets by a hash of the flag key and the
+  targeting key, so the share of your users who get the flag is near the share you set.
+
+An evaluation with a targeting key returns the reason `TARGETING_MATCH`. Without one, or with an empty one or one that
+is not a string (a numeric ID counts as missing), a rolled-out flag returns `false`, the variant `off` and the reason
+`DEFAULT`, with no error code, not the default you passed. An error code would make the SDK return your default, so a
+call passing `true` would turn a 10% rollout on for every request without a key. At 0% and 100% Satee sends a plain flag
+that is off or on for everyone, so calls without a key get `false` from 1% to 99% and `true` at 100%. A flag that is not
+rolled out returns the reason `STATIC` with or without a key.
+
+Bucketing hashes a few bytes in memory, so a rolled-out flag is read as fast as any other and never waits on the
+network.
+
 ## Options
 
 | Option           | Default                          | Meaning                                                                                            |
@@ -56,13 +83,14 @@ is what your app waits for.
   request waits until it ends.
 - **When flags change**, the provider swaps in the new set at once and emits `ConfigurationChanged` with the keys of
   the flags that were added or removed, whose `state` changed, or that are `ENABLED` in both files and whose
-  `defaultVariant` changed. An evaluation sees the old set or the new one, never a mix. The first file the provider
-  loads, including one that arrives after a start without flags, emits only `Ready`.
+  `defaultVariant` or rollout share changed, or that started or ended a rollout. An evaluation sees the old set or the
+  new one, never a mix. The first file the provider loads, including one that arrives after a start without flags,
+  emits only `Ready`.
 - **A file that fails its checks** is ignored, and the flags already loaded stay in place. That includes broken JSON,
   a flag that is not exactly a Satee flag (`state` is `ENABLED` or `DISABLED`, `defaultVariant` is `on` or `off`, and
   `variants` is exactly `on: true` and `off: false`), a revision outside 0 to 2^53 − 1 or older than the one held,
-  any `targeting` key, even an empty one, and a member name repeated in one object. Each such file is logged
-  once as a warning, and it counts as a failed poll.
+  any `targeting` other than a percentage rollout in the one form Satee writes, and a member name repeated in one
+  object. Each such file is logged once as a warning, and it counts as a failed poll.
 - **A flag that is not in the file** returns the default you passed, with the error code `FLAG_NOT_FOUND`. Asking for
   an enabled flag as anything other than a boolean returns your default with `TYPE_MISMATCH`.
 - **A disabled flag** (`state: "DISABLED"`) returns the default you passed, with the reason `DISABLED` and no error
@@ -128,10 +156,12 @@ lowest and the latest `@openfeature/server-sdk` the peer range allows:
 
 ## Reading the file directly
 
-The provider reads one JSON file per key, in the [flagd](https://flagd.dev) flag format, without targeting rules. The
-URL holds a hash of the key, never the key itself: the first 32 hex characters of the SHA-256 of `satee-flags-v1:`
-followed by the key without its `satee_server_` prefix. `/v1/` is the version of the file format. To see what your app
-gets, copy the flag file URL from the Setup page in Satee:
+The provider reads one JSON file per key, in the [flagd](https://flagd.dev) flag format. Its only targeting is a
+rollout, `{"fractional": [["on", N], ["off", 100 - N]]}`, which the provider buckets itself rather than running it as
+JSON Logic. The URL holds a hash of the key, never the key itself: the first 32 hex characters of the SHA-256 of
+`satee-flags-v1:` followed by the key without its `satee_server_` prefix. `/v2/` is the version of the file format;
+the `v1` in the hashed text stays as it is. To see what your app gets, copy the flag file URL from the Setup page in
+Satee and change `/v1/` in it to `/v2/` if it has it:
 
 ```sh
 curl "<flag file URL from the Setup page>"
@@ -141,8 +171,11 @@ Or build the URL from the key:
 
 ```sh
 KEY="${SATEE_SDK_KEY#satee_server_}"
-curl "https://flags.satee.dev/v1/$(printf 'satee-flags-v1:%s' "$KEY" | shasum -a 256 | cut -c1-32)/flags.json"
+curl "https://flags.satee.dev/v2/$(printf 'satee-flags-v1:%s' "$KEY" | shasum -a 256 | cut -c1-32)/flags.json"
 ```
+
+Releases up to 0.4.0 read the `/v1/` file, which Satee still publishes. They keep working, but a `/v1/` file has no
+targeting, so they see a rolled-out flag as off for every user. Upgrade to serve rollouts.
 
 ## Development
 
@@ -171,10 +204,11 @@ provider does not pass yet are listed in `test/conformance.test.ts` and report a
 `npm run check:live` reads a real file from `https://flags.satee.dev` and checks that the
 provider serves it. Set `SATEE_SDK_KEY` to a key for that host, and `SATEE_BASE_URL` to point at another one.
 
-`src/flag-file.ts` holds the file handling a browser provider can share: it imports nothing from `node:`, and the caller
-passes in the SHA-256 function. Its import of `@openfeature/flagd-core` still reaches a Node built-in: flagd-core's
-CommonJS build requires `object-hash`, which requires `crypto`. A browser provider needs one of two ways out: a bundler
-that picks `object-hash`'s browser build, or an evaluator other than flagd-core.
+`src/flag-file.ts` and `src/rollout.ts` hold the file handling and bucketing a browser provider can share: they import
+nothing from `node:`, and `src/flag-file.ts` takes the SHA-256 function from its caller. Its import of
+`@openfeature/flagd-core` still reaches a Node built-in: flagd-core's CommonJS build requires `object-hash`, which
+requires `crypto`. A browser provider needs one of two ways out: a bundler that picks `object-hash`'s browser build, or
+an evaluator other than flagd-core.
 
 ## Releasing
 

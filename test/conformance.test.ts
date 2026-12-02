@@ -154,7 +154,7 @@ describe("conformance: path IDs", () => {
   }
 });
 
-type Expected = { value?: unknown; variant?: string; reason: string };
+type Expected = { value?: unknown; variant?: string; reason: string; rollout?: number };
 type Fixture =
   | { file: string; expect: "accepted"; flags: Record<string, Expected>; absent?: string[] }
   | { file: string; expect: "rejected"; rule: string };
@@ -169,22 +169,73 @@ const flagsOf = (fixture: string) =>
     }
   ).flags;
 
+type Variant = "on" | "off";
+type RolloutVectors = {
+  flags: { flag: string; vectors: { id: string; targetingKey: string; expect: Record<string, Variant> }[] }[];
+  keyless: { id: string; targetingKey?: unknown; requires?: Capability[] }[];
+};
+type ManyKeys = {
+  flag: string;
+  shares: number[];
+  vectors: { targetingKey: string; expect: Record<string, Variant> }[];
+};
+const rolloutVectors = readSuiteJson<RolloutVectors>("vectors/rollout.json");
+const manyKeys = readSuiteJson<ManyKeys>("vectors/rollout-10000.json");
+
+/** Evaluates a flag rolled out to `share` with every targeting key and keyless context the vectors list for it. */
+function rolloutSteps(flag: string, share: number): Step[] {
+  const vectors = rolloutVectors.flags.find((f) => f.flag === flag)?.vectors;
+  if (!vectors) throw new Error(`vectors/rollout.json has no flag ${flag}`);
+  const many = manyKeys.flag === flag && manyKeys.shares.includes(share) ? manyKeys.vectors : [];
+  const keyed = [...vectors, ...many.map((v) => ({ ...v, id: v.targetingKey }))];
+  const bucketed = keyed.map(({ id, targetingKey, expect }): Step => {
+    const variant = expect[share];
+    if (!variant) throw new Error(`the rollout vectors have no share ${share} for ${flag} ${id}`);
+    const value = variant === "on";
+    return {
+      step: "evaluate",
+      about: `${flag} ${id}`,
+      flag,
+      type: "boolean",
+      targetingKey,
+      default: !value,
+      expect: { value, variant, reason: "TARGETING_MATCH" },
+    };
+  });
+  const keyless = rolloutVectors.keyless.map(
+    (context): Step => ({
+      step: "evaluate",
+      about: `${flag} ${context.id}`,
+      flag,
+      type: "boolean",
+      ...("targetingKey" in context ? { targetingKey: context.targetingKey } : {}),
+      ...(context.requires ? { requires: context.requires } : {}),
+      default: true,
+      expect: { value: false, variant: "off", reason: "DEFAULT" },
+    }),
+  );
+  return [...bucketed, ...keyless];
+}
+
 /** Evaluates each listed flag with a default that differs from the flag's value, so the result shows which was used. */
 function evaluationSteps(fixture: string, flags: Record<string, Expected>, absent: string[]): Step[] {
   const definitions = flagsOf(fixture);
-  const present = Object.entries(flags).map(([flag, want]): Step => {
+  const present = Object.entries(flags).flatMap(([flag, want]): Step[] => {
+    if (want.rollout !== undefined) return rolloutSteps(flag, want.rollout);
     if (want.reason === "DISABLED") {
       const definition = definitions[flag] as FlagDefinition;
       const fallback = !definition.variants[definition.defaultVariant];
-      return {
-        step: "evaluate",
-        flag,
-        type: "boolean",
-        default: fallback,
-        expect: { value: fallback, reason: "DISABLED" },
-      };
+      return [
+        {
+          step: "evaluate",
+          flag,
+          type: "boolean",
+          default: fallback,
+          expect: { value: fallback, reason: "DISABLED" },
+        },
+      ];
     }
-    return { step: "evaluate", flag, type: "boolean", default: !want.value, expect: want };
+    return [{ step: "evaluate", flag, type: "boolean", default: !want.value, expect: want }];
   });
   const missing = absent.map(
     (flag): Step => ({

@@ -47,11 +47,11 @@ describe("fixture server", () => {
     assert.equal((await get(`${path}?x=1`)).status, 403);
     assert.equal((await get("/fixture0001/other.json")).status, 403);
     assert.equal((await get("/fixture0001/flags.json")).status, 403);
-    assert.equal((await get("/v1/fixture0001/flags.json")).status, 403);
+    assert.equal((await get("/v2/fixture0001/flags.json")).status, 403);
   });
 
   it("answers an unknown path id with 404", async () => {
-    assert.equal((await get(`/v1/${"0".repeat(32)}/flags.json`)).status, 404);
+    assert.equal((await get(`/v2/${"0".repeat(32)}/flags.json`)).status, 404);
   });
 
   it("returns the status it is told to", async () => {
