@@ -4,10 +4,15 @@
   "description": "OpenFeature provider for reading Satee feature flags in Node",
   "keywords": [
     "openfeature",
+    "openfeature-provider",
+    "provider",
     "feature-flags",
+    "feature-flag",
+    "feature-toggles",
+    "feature-toggle",
     "satee"
   ],
-  "homepage": "https://github.com/satee-dev/satee-openfeature-provider-node#readme",
+  "homepage": "https://satee.dev/docs/node/",
   "bugs": "https://github.com/satee-dev/satee-openfeature-provider-node/issues",
   "repository": {
     "type": "git",
