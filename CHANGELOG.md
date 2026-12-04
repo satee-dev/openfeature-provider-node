@@ -2,7 +2,7 @@
 
 Release notes for every version are on [GitHub Releases](https://github.com/satee-dev/satee-openfeature-provider-node/releases).
 
-## Unreleased
+## 0.5.1 - 2026-12-04
 
 - The npm package page links the [Node guide](https://satee.dev/docs/node/) as its homepage. No change to the provider.
 
