@@ -2,6 +2,10 @@
 
 Release notes for every version are on [GitHub Releases](https://github.com/satee-dev/satee-openfeature-provider-node/releases).
 
+## Unreleased
+
+- The npm package page links the [Node guide](https://satee.dev/docs/node/) as its homepage. No change to the provider.
+
 ## 0.5.0 - 2026-12-02
 
 - Percentage rollouts. A flag rolled out to N% is on for close to N% of targeting keys, picked by a hash of the flag key
